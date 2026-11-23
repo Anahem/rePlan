@@ -2,13 +2,14 @@
 
 ## Current status
 
-- Milestone: M1 – Auth (done, in pull request; merge to finish)
-- Last updated: 2026-11-23 13:20 IST
-- Done this session: recorded that M0 merged; built M1: first-run setup with a one-time token,
-  passkey (Face ID) sign-in, 10 recovery codes, 30-day sliding sessions, Sign-in & devices
-  (add, rename and remove passkeys, list and revoke sessions, make new recovery codes), a
-  default-deny API guard, rate limits and `events`. Unit, API and end-to-end tests pass.
-- Next step: merge the M1 pull request, then M2 – Data and library
+- Milestone: M2 – Data and library (done, in pull request; merge to finish)
+- Last updated: 2026-11-23 20:15 IST
+- Done this session: recorded that M1 merged; built M2: every SPEC §3 table, events on every
+  library action, library API and screens (search, filter by kind and tag, create, edit,
+  archive, restore, merge), and the exercise seed from free-exercise-db at a pinned commit
+  (876 exercises). Unit, API and end-to-end tests pass.
+- Next step: merge the M2 pull request; run the seed on the server after deployment (M9); then
+  M3 – Blocks
 - Blockers: none
 
 ## Questions for Puneet
@@ -20,8 +21,8 @@
 | #   | Milestone           | Status         | Completed  |
 | --- | ------------------- | -------------- | ---------- |
 | M0  | Scaffold            | done           | 2026-11-23 |
-| M1  | Auth                | done (PR open) | 2026-11-23 |
-| M2  | Data and library    | not started    |            |
+| M1  | Auth                | done           | 2026-11-23 |
+| M2  | Data and library    | done (PR open) | 2026-11-23 |
 | M3  | Blocks              | not started    |            |
 | M4  | Today and logging   | not started    |            |
 | M5  | Time rules          | not started    |            |
@@ -64,6 +65,45 @@
 | ---- | ------ | ------- | ---------- | ------ |
 
 ## Change log (newest first)
+
+### 2026-11-23 20:15 IST – M2 data and library
+
+- What:
+  - Database: migration `0002_data_model` adds the 14 remaining SPEC §3 tables (library, blocks,
+    revisions, pauses, day plans, slot logs, journal, photos, metrics, Replan, swap prompts,
+    imports) with foreign keys and indexes.
+  - Library API (`/api/library`): list with search (names and aliases), kind, tag and archive
+    filters; tag counts; get; create (idempotent client ULID); edit; archive and restore;
+    merge. Names unique per kind; data validated per kind with field paths in errors.
+  - Events: `library.item_created`, `library.item_updated`, `library.item_archived`,
+    `library.item_unarchived`, `library.items_merged`, `library.seeded`, written in the same
+    transaction as each change.
+  - Seed: `scripts/seed-exercises.ts` / `pnpm seed:exercises` and the compiled
+    `dist/cli/seed-exercises.js`; free-exercise-db pinned by commit and SHA-256; SPEC §11
+    mapping as tested pure functions; idempotent; keeps user edits.
+  - Shared: `normalizeName` (SPEC §4), tag and alias cleaning, search scoring,
+    `resolveMerged`, data schemas per kind, seed mapping.
+  - PWA: More → Library (search, kind and tag chips, archived view, list) and an item screen
+    (create, edit kind-specific fields, archive or restore, merge into another item).
+  - Auth: the auth-state route's rate limit raised to 300 a minute (DECISIONS.md #35).
+  - Docs: CLAUDE.md data and library section, README credit, DECISIONS.md #27–#35.
+- Why: SPEC §12 M2 ("all tables and migrations, `events` written on every action, library CRUD,
+  archive and merge, exercise seed")
+- Tests: `pnpm check` passing (83 unit and API tests); `pnpm test:e2e` passing (11 tests,
+  including a library create, search, edit, archive and merge run). The seed was run twice on a
+  fresh database (876 new, then 876 unchanged), from both the dev script and the compiled CLI,
+  and once downloading the pinned file.
+- Spec deviation: none; spec gaps recorded in DECISIONS.md #27–#35
+- Commit: M2 commit on branch `claude/project-thread-0wgsr5`
+
+### 2026-11-23 20:14 IST – M1 merged
+
+- What: the M1 pull request (#2) was merged to `main` on 2026-11-23. The 13:20 entry said "PR
+  open"; this records the merge (rule 5).
+- Why: keep the record accurate
+- Tests: none (record only)
+- Spec deviation: none
+- Commit: M2 commit on branch `claude/project-thread-0wgsr5`
 
 ### 2026-11-23 13:20 IST – M1 auth
 

@@ -6,9 +6,7 @@ import {
   RECOVERY_CODE_GROUPS,
   SESSION_TTL_MS,
   SETUP_TOKEN_GROUPS,
-  TZ_HEADER,
   describeDevice,
-  isValidTimeZone,
   loginVerifyBodySchema,
   newId,
   normalizeCode,
@@ -29,12 +27,11 @@ import {
 import type { AuthenticationResponseJSON, RegistrationResponseJSON } from '@simplewebauthn/server';
 import { and, asc, count, desc, eq, gt, isNull } from 'drizzle-orm';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
-import type { z } from 'zod';
-import { ApiError } from '../errors.js';
+import { ApiError, parseBody } from '../errors.js';
 import type { Config } from '../config.js';
 import type { Db } from '../db/index.js';
 import { credentials, recoveryCodes, sessions, settings } from '../db/schema.js';
-import { writeEvent } from '../events.js';
+import { requestTz, writeEvent } from '../events.js';
 import { ChallengeStore, type ChallengePurpose } from './challenges.js';
 import { hashCode, randomCode, randomToken, safeEqual, sha256, verifyCode } from './tokens.js';
 import { simpleWebAuthn, type WebAuthnLib } from './webauthn.js';
@@ -64,7 +61,7 @@ declare module 'fastify' {
 export interface RateLimits {
   /** Per minute per IP for setup and recovery-code routes (guessable secrets). */
   strict: number;
-  /** Per minute per IP for every other auth route. */
+  /** Per minute per IP for every other auth route (ten times this for the auth state). */
   normal: number;
 }
 
@@ -87,12 +84,6 @@ function looseToken(s: string): string {
     .replace(/[IL]/g, '1');
 }
 
-function parseBody<T extends z.ZodType>(schema: T, body: unknown): z.infer<T> {
-  const result = schema.safeParse(body ?? {});
-  if (!result.success) throw new ApiError(400, 'bad_request');
-  return result.data;
-}
-
 /**
  * Passkey auth (SPEC §10): first-run setup with a one-time token, passkey sign-in,
  * recovery codes, sliding sessions in an httpOnly cookie, devices and sessions
@@ -111,6 +102,8 @@ export async function registerAuth(app: FastifyInstance, deps: AuthDeps): Promis
 
   const strict = { rateLimit: { max: limits.strict, timeWindow: '1 minute' } };
   const normal = { rateLimit: { max: limits.normal, timeWindow: '1 minute' } };
+  // The auth state is read on every app start and reveals nothing; limit it loosely.
+  const lenient = { rateLimit: { max: limits.normal * 10, timeWindow: '1 minute' } };
 
   const cookieOptions = {
     httpOnly: true,
@@ -135,10 +128,7 @@ export async function registerAuth(app: FastifyInstance, deps: AuthDeps): Promis
     (db.select({ n: count() }).from(credentials).where(isNull(credentials.revokedAt)).get()?.n ??
       0) === 0;
 
-  const tzOf = (req: FastifyRequest): string => {
-    const tz = req.headers[TZ_HEADER];
-    return typeof tz === 'string' && isValidTimeZone(tz) ? tz : config.DEFAULT_TZ;
-  };
+  const tzOf = (req: FastifyRequest): string => requestTz(req, config.DEFAULT_TZ);
 
   const event = (
     req: FastifyRequest,
@@ -352,7 +342,7 @@ export async function registerAuth(app: FastifyInstance, deps: AuthDeps): Promis
 
   app.get(
     '/api/auth/state',
-    { config: { auth: 'public', ...normal } },
+    { config: { auth: 'public', ...lenient } },
     async (req): Promise<AuthState> => ({
       setupRequired: setupRequired(),
       signedIn: req.authSession !== null,

@@ -45,6 +45,7 @@ Pure rules (SPEC §5) go in `packages/shared` as unit-tested functions. Web and 
 | `pnpm test:e2e`             | Build, then Playwright (iPhone 15 viewport, Chromium)            |
 | `pnpm check`                | lint + format check + typecheck + unit tests                     |
 | `pnpm db:generate`          | Generate a Drizzle migration from `apps/server/src/db/schema.ts` |
+| `pnpm seed:exercises`       | Seed exercises from free-exercise-db (pinned); `--file <json>`   |
 
 Playwright is pinned to the version whose Chromium is preinstalled in Claude Code cloud
 sessions. Elsewhere run `pnpm --filter @replan/web exec playwright install chromium` once.
@@ -73,6 +74,24 @@ sessions. Elsewhere run `pnpm --filter @replan/web exec playwright install chrom
   authenticator. The `setup` Playwright project registers the passkey and saves it, the session
   and the codes in `apps/web/e2e/.auth/` (git-ignored) for the other tests.
 - Events: `writeEvent()` in `apps/server/src/events.ts` appends to `events` (SPEC §3).
+
+## Data and library (M2)
+
+- Every SPEC §3 table exists (`apps/server/src/db/schema.ts`, migration `0002_data_model`).
+  Later milestones add behaviour, not tables; a new column still needs a migration.
+- **Every write writes an event in the same transaction** (`writeEvent(tx, …)`), with `tz` from
+  `requestTz(req, …)`. Event types beyond the spec's minimum list are in DECISIONS.md #15, #32.
+- Library logic: `apps/server/src/library/service.ts` (create, edit, archive, merge, seed),
+  routes in `library/routes.ts`, pure helpers (`normalizeName`, tags, search, seed mapping) in
+  `packages/shared/src/library.ts` and `seed.ts`. Item names and aliases are unique per kind
+  after `normalizeName`. Merged items keep their row with `merged_into_id`; resolve references
+  with `resolveMerged`.
+- Seed: `pnpm seed:exercises` (dev) or `docker compose exec app node dist/cli/seed-exercises.js`
+  (production). It downloads `dist/exercises.json` at the commit in
+  `apps/server/src/library/seed-source.ts` and checks its SHA-256. Re-running is safe; fields the
+  user edited (`data.edited_fields`) are never overwritten. In a cloud session the download needs
+  `NODE_USE_ENV_PROXY=1 NODE_EXTRA_CA_CERTS=/root/.ccr/ca-bundle.crt`.
+- Validation errors are `400 { error: 'bad_request', issues: [{ path, message }] }`.
 
 ## Configuration
 

@@ -17,7 +17,8 @@
     "test": "vitest run",
     "test:e2e": "pnpm build && pnpm --filter @replan/web test:e2e",
     "db:generate": "pnpm --filter @replan/server db:generate",
-    "check": "pnpm lint && pnpm format:check && pnpm typecheck && pnpm test"
+    "check": "pnpm lint && pnpm format:check && pnpm typecheck && pnpm test",
+    "seed:exercises": "pnpm --filter @replan/server exec tsx --conditions=source ../../scripts/seed-exercises.ts"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

@@ -196,3 +196,84 @@ and run with one worker.
 
 `newId()` in `packages/shared` wraps `ulid` (SPEC §3: all IDs are ULIDs), so the server now and
 the PWA's outbox later (M4) make IDs the same way.
+
+### 27. All SPEC §3 tables created in M2, with a few extra columns — 2026-11-23 IST
+
+Migration `0002_data_model` creates every remaining table with the spec's columns. Additions
+where the spec implies a value but lists no column:
+
+- `library_items.updated_at` (for the M4 offline cache to know what changed).
+- `blocks.lock_through` (SPEC §5.5 speaks of "the block's `lock_through` date").
+- `replan_requests.error` (SPEC §7 step 4: "`failed` with the error").
+- `created_at` on `block_pauses`, `metric_definitions` and `swap_prompts`.
+- `photos.upload_status` values `pending`, `uploaded`, `failed`.
+
+Foreign keys are declared (no cascades: nothing is hard-deleted) with indexes for the lookups
+later milestones need (block + date, item + time, supersedes chains). Seeded exercises are found
+by `data.seed_id`; the seed keeps it unique (SQLite expression indexes don't survive
+drizzle-kit's generator).
+
+### 28. Seed source pinned — 2026-11-23 IST
+
+free-exercise-db commit `f00c92c7dcf1216a928a52c3706c7ce8e2f71ed5` (the default branch head on
+2026-11-23), `dist/exercises.json`, SHA-256
+`5bb747e3fc658f095a60dcbf6d53c96627acdcc6ffb6fffde86f7e26995d40bf`, 876 exercises. Field names
+at that commit match SPEC §11: `id`, `name`, `force`, `level`, `mechanic`, `equipment`,
+`primaryMuscles`, `secondaryMuscles`, `instructions`, `category`, `images` (`force`,
+`mechanic` and `equipment` can be null). The seed refuses a file with another checksum unless
+`--skip-checksum` is given. `level`, `instructions` and `images` are not stored (SPEC §11, §13).
+
+### 29. Seed heuristics — 2026-11-23 IST
+
+SPEC §11 rules, implemented in `packages/shared/src/seed.ts` and unit-tested. Details the spec
+leaves open: names are matched after `normalizeName`, so "One-Arm" counts as "one arm";
+"alternate" also counts as per-side; `plank` and `hold` must be whole words. Movement patterns
+come from an ordered keyword table (carry, lunge, vertical pull, vertical push, horizontal push,
+horizontal pull, hinge, squat, core), then `core` for abdominal exercises, then `isolation` for
+isolation lifts, else null; stretching and cardio are null. On the pinned file: 601 of 876 get a
+pattern.
+
+### 30. Library names are unique per kind — 2026-11-23 IST
+
+Import matching (SPEC §4) needs one answer per name, so a create, rename, new alias or restore
+is refused with 409 `name_taken` if the normalised name or an alias equals another live item's
+name or alias of the same kind. Archived items count (they can be restored); merged items don't.
+Tags are stored lowercase with spaces as hyphens, de-duplicated and sorted. Create takes an
+optional client ULID as an idempotency key (SPEC §5.11): repeating it returns the item.
+
+### 31. Merge — 2026-11-23 IST
+
+Merging A into B (same kind only): B gains A's name and aliases as aliases; B's tags and data are
+unchanged; A is archived and gets `merged_into_id = B`; items already merged into A are
+re-pointed at B. A merged item can't be edited, restored or merged again and is hidden from
+lists. Logs and block definitions that point at A (from M3 on) resolve to B through
+`resolveMerged`, so history is never rewritten. A merge can't be undone from the app.
+
+### 32. Library and seed events — 2026-11-23 IST
+
+Besides the spec's `library.item_created`, `library.item_archived` and `library.items_merged`,
+the library writes `library.item_updated` (payload: each changed field with `from` and `to`),
+`library.item_unarchived`, and `library.seeded` (one per seed run with the counts and source
+commit, not one per exercise). No-op edits and repeated archives write nothing.
+
+### 33. Seed and user edits — 2026-11-23 IST
+
+"Never overwrites fields the user has edited" (SPEC §11): editing a seeded item records the
+changed seed fields in `data.edited_fields`; later seed runs update only the other fields. If a
+user item already has a seeded exercise's name, the seed links it (sets `data.seed_id`, marks
+every field as edited) instead of making a duplicate. Seeded items that were merged away are
+skipped. Archived seeded items stay archived.
+
+### 34. Seed runs on demand — 2026-11-23 IST
+
+The server doesn't seed by itself. Run `pnpm seed:exercises` in development, or
+`docker compose exec app node dist/cli/seed-exercises.js` on the server once after the first
+deploy (to be written into `deploy/SETUP.md` in M9). `scripts/seed-exercises.ts` (SPEC §2
+layout) is a thin wrapper around `apps/server/src/cli/seed-exercises.ts`, which is compiled into
+the image.
+
+### 35. Auth state rate limit loosened — 2026-11-23 IST
+
+Amends #21: `GET /api/auth/state` now allows 300 requests a minute (ten times the other auth
+routes). The PWA reads it on every page load, and at 30 a minute quick reloads showed "Cannot
+reach the server". It reveals nothing beyond whether you are signed in.
