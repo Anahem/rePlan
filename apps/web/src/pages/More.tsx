@@ -2,17 +2,17 @@ import { Link } from 'react-router';
 
 const LINKS = [
   { label: 'Library', to: '/more/library' },
+  { label: 'Import', to: '/more/import' },
   { label: 'Sign-in & devices', to: '/more/devices' },
 ];
 
 const LATER = [
   { label: 'Metrics', milestone: 'M6' },
-  { label: 'Import', milestone: 'M3' },
   { label: 'Export', milestone: 'M8' },
   { label: 'Settings', milestone: 'M9' },
 ];
 
-/** More tab (SPEC §6). Library and Sign-in & devices exist so far. */
+/** More tab (SPEC §6). Library, Import and Sign-in & devices exist so far. */
 export function More() {
   return (
     <section className="py-6">

@@ -93,6 +93,25 @@ sessions. Elsewhere run `pnpm --filter @replan/web exec playwright install chrom
   `NODE_USE_ENV_PROXY=1 NODE_EXTRA_CA_CERTS=/root/.ccr/ca-bundle.crt`.
 - Validation errors are `400 { error: 'bad_request', issues: [{ path, message }] }`.
 
+## Blocks and imports (M3)
+
+- Definition schema and pure helpers: `packages/shared/src/block.ts` (`validateDefinition`,
+  `eachSlot`, `mapDefaults`, `keyFromName`, `endDateFor`, `localDate`); name matching in
+  `matching.ts`; CSV in `csv.ts`.
+- Stored definitions hold library item IDs as slot defaults; import and export files hold names
+  (DECISIONS.md #36). `validateStoredDefinition` checks the IDs and resolves merged items.
+- Server: `apps/server/src/blocks/service.ts` (create, revise, activate, queue, archive, re-run,
+  export, `runTransitions`), `imports/service.ts` (block preview/confirm/reject, library CSV),
+  routes in `blocks/routes.ts`. `runTransitions` (auto-archive, queued activation) runs on every
+  block read and write until M5 adds the nightly job.
+- Today's local date for block rules comes from `todayFor` (settings `day_end_hour`, default 3,
+  in `apps/server/src/settings.ts`).
+- Screens: `apps/web/src/pages/blocks/` (list, detail, builder) and `pages/ImportPage.tsx`; API
+  calls in `lib/blocks.ts`.
+- API tests use `signedInApp()` from `apps/server/src/test-helpers.ts`. The e2e file
+  `m3-blocks.spec.ts` is named to run after `library.spec.ts`, which counts library items in
+  the shared database.
+
 ## Configuration
 
 Server environment variables are listed in `.env.example` and validated in
