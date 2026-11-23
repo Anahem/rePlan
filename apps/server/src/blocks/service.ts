@@ -7,6 +7,7 @@ import {
   localDate,
   mapDefaults,
   newId,
+  pausedDays,
   resolveMerged,
   validateDefinition,
   type BlockDefinition,
@@ -16,10 +17,11 @@ import {
   type DefinitionIssue,
   type ResolvedItem,
   type RevisionReason,
+  type Pause,
 } from '@replan/shared';
 import { and, asc, desc, eq, inArray, isNotNull, max } from 'drizzle-orm';
 import type { Conn } from '../db/index.js';
-import { blockRevisions, blocks, libraryItems } from '../db/schema.js';
+import { blockPauses, blockRevisions, blocks, libraryItems } from '../db/schema.js';
 import { ApiError } from '../errors.js';
 import { writeEvent } from '../events.js';
 import type { ActionContext } from '../library/service.js';
@@ -129,7 +131,44 @@ function invalid(issues: DefinitionIssue[]): never {
   throw new ApiError(400, 'invalid_definition', issues);
 }
 
-export function toSummary(db: Conn, row: BlockRow): BlockSummary {
+export function toPause(p: typeof blockPauses.$inferSelect): Pause {
+  return {
+    id: p.id,
+    blockId: p.blockId,
+    startDate: p.startDate,
+    endDate: p.endDate,
+    reason: p.reason,
+    extendEnd: p.extendEnd,
+  };
+}
+
+export function blockPauseRows(db: Conn, blockId: string) {
+  return db
+    .select()
+    .from(blockPauses)
+    .where(eq(blockPauses.blockId, blockId))
+    .orderBy(asc(blockPauses.startDate))
+    .all();
+}
+
+/** The pause in force today or the next one planned (SPEC §5.10). */
+export function currentPause(db: Conn, blockId: string, today: string): Pause | null {
+  const p = blockPauseRows(db, blockId).find(
+    (r) =>
+      (r.endDate === null || r.endDate >= today) &&
+      (r.endDate === null || r.endDate >= r.startDate),
+  );
+  return p ? toPause(p) : null;
+}
+
+/** Days added to the block's end by pauses that chose to extend it. */
+export function extensionDays(db: Conn, blockId: string): number {
+  return blockPauseRows(db, blockId)
+    .filter((p) => p.extendEnd && p.endDate !== null)
+    .reduce((sum, p) => sum + pausedDays({ startDate: p.startDate, endDate: p.endDate! }), 0);
+}
+
+export function toSummary(db: Conn, row: BlockRow, today?: string): BlockSummary {
   const latest =
     db
       .select({ v: max(blockRevisions.version) })
@@ -150,6 +189,8 @@ export function toSummary(db: Conn, row: BlockRow): BlockSummary {
     activatedAt: row.activatedAt,
     archivedAt: row.archivedAt,
     latestVersion: latest,
+    lockThrough: row.lockThrough,
+    pause: today ? currentPause(db, row.id, today) : null,
   };
 }
 
@@ -240,7 +281,7 @@ function activeOf(db: Conn, kind: BlockKind): BlockRow | undefined {
     .get();
 }
 
-function insertRevision(
+export function insertRevision(
   db: Conn,
   blockId: string,
   version: number,
@@ -335,6 +376,7 @@ export function reviseBlock(db: Conn, id: string, value: unknown, ctx: ActionCon
   let endDate = block.endDate;
   if (block.status === 'active' && block.startDate) {
     endDate = endDateFor(def.duration, block.startDate);
+    if (endDate !== null) endDate = addDays(endDate, extensionDays(db, id));
     if (endDate !== null && endDate < today) {
       invalid([{ path: 'duration', message: `The block would already have ended (${endDate})` }]);
     }
@@ -514,7 +556,7 @@ export function listBlocks(db: Conn, ctx: ActionContext): BlockSummary[] {
     .from(blocks)
     .orderBy(desc(blocks.createdAt))
     .all()
-    .map((b) => toSummary(db, b));
+    .map((b) => toSummary(db, b, todayFor(db, ctx)));
 }
 
 export function blockDetail(
@@ -534,7 +576,8 @@ export function blockDetail(
   const rev = version === undefined ? revisions[0]! : revisionAt(db, id, version);
   const definition = rev.definition as unknown as BlockDefinition;
   return {
-    ...toSummary(db, block),
+    ...toSummary(db, block, todayFor(db, ctx)),
+    pauses: blockPauseRows(db, id).map(toPause),
     revisions: revisions.map((r) => ({
       id: r.id,
       version: r.version,

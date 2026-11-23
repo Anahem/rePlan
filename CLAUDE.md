@@ -126,6 +126,20 @@ sessions. Elsewhere run `pnpm --filter @replan/web exec playwright install chrom
 - E2E specs share one database and run in file-name order; `m4-today.spec.ts` archives active
   blocks before building its own.
 
+## Time rules (M5)
+
+- Pure rules in `packages/shared/src/timerules.ts` (`isPaused`, `datesToClose`, `writeKind`,
+  `isLocked`, `adherenceCounts`, `swapPromptCount`, pause and prompt schemas).
+- Server: `apps/server/src/timerules/service.ts` (`closeDays`, `runDailyJobs`, pause, resume,
+  pause all, `checkSwapPrompt`, `answerPrompt`); `apps/server/src/jobs.ts` runs the daily jobs
+  every 15 minutes. Day plans live in `logs/plans.ts`. State the jobs keep (how far days are
+  closed) goes in settings keys `state.*` (`getState` / `setState`).
+- `closeDays` runs on every Today read, so API tests that count `slot_logs` should read Today
+  first. Late logs are stored as `late_logged`; a new log on a slot supersedes its current log.
+- Web: missed and paused rows are gaps (`isGap` in `lib/today.ts`); a log on one passes it as
+  `target.replaces`. Pause and prompt calls go straight to the API (need a connection).
+- E2E `m5-time.spec.ts` runs after `m4-today.spec.ts` and archives active blocks first.
+
 ## Configuration
 
 Server environment variables are listed in `.env.example` and validated in

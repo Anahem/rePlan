@@ -1,20 +1,29 @@
-import type {
-  BlockKind,
-  LogSet,
-  PlanSession,
-  PlanSlot,
-  Prefill,
-  SlotLog,
-  TodayBlock,
-  TodayItem,
+import {
+  isLocked,
+  type BlockKind,
+  type LogSet,
+  type PlanSession,
+  type PlanSlot,
+  type Prefill,
+  type SlotLog,
+  type SwapPrompt,
+  type TodayBlock,
+  type TodayItem,
 } from '@replan/shared';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router';
 import { Card } from '../components/ui';
-import { BLOCK_KIND_LABELS, errorText, formatDate } from '../lib/blocks';
+import {
+  BLOCKS_KEY,
+  BLOCK_KIND_LABELS,
+  answerSwapPrompt,
+  errorText,
+  formatDate,
+  resumeBlock,
+} from '../lib/blocks';
 import { discard, onSynced, useOutbox, type OutboxEntry } from '../lib/offline';
-import { TODAY_KEY, fetchToday, mergeLogs, saveLog, type LogTarget } from '../lib/today';
+import { TODAY_KEY, fetchToday, isGap, mergeLogs, saveLog, type LogTarget } from '../lib/today';
 import { useOnline } from '../lib/useOnline';
 import { ExtraSheet } from './today/ExtraSheet';
 import { LogSheet } from './today/LogSheet';
@@ -68,6 +77,14 @@ function setText(s: LogSet, item: TodayItem | undefined): string {
   return bits.join(' × ');
 }
 
+const CHIP_CLASS: Record<string, string> = {
+  skipped_intentional: 'bg-slate-200 text-slate-700 dark:bg-slate-700 dark:text-slate-200',
+  missed: 'bg-red-100 text-red-800 dark:bg-red-900/50 dark:text-red-200',
+  paused: 'bg-amber-100 text-amber-900 dark:bg-amber-900/50 dark:text-amber-100',
+  late_logged: 'bg-sky-100 text-sky-900 dark:bg-sky-900/50 dark:text-sky-100',
+};
+const DONE_CHIP = 'bg-emerald-100 text-emerald-800 dark:bg-emerald-900/50 dark:text-emerald-200';
+
 const tapClass =
   'min-h-10 rounded-lg bg-slate-200 px-3 text-sm font-medium active:bg-slate-300 dark:bg-slate-700 dark:active:bg-slate-600';
 
@@ -78,6 +95,8 @@ function SlotRow({
   log,
   pending,
   date,
+  today,
+  locked,
   open,
 }: {
   kb: TodayBlock;
@@ -86,19 +105,27 @@ function SlotRow({
   log: SlotLog | undefined;
   pending: boolean;
   date: string;
+  today: string;
+  locked: boolean;
   open: (s: SheetState) => void;
 }) {
   const block = kb.block!;
   const planned = slot.item_id ? kb.items[slot.item_id] : undefined;
+  // A missed or paused row still leaves the slot open for a late log (SPEC §5.4, §5.5).
+  const gap = isGap(log) ? log : null;
+  const real = gap ? undefined : log;
   const target: LogTarget & { slotKey: string } = {
     blockId: block.id,
     date,
     sessionKey: session.key,
     slotKey: slot.key,
     plannedItemId: slot.item_id,
+    replaces: gap,
+    today,
   };
   const label = `${session.name} ${slot.label}`;
-  const actual = log?.actualItemId ? kb.items[log.actualItemId] : undefined;
+  const actual = real?.actualItemId ? kb.items[real.actualItemId] : undefined;
+  const swappedIn = !!actual && real?.actualItemId !== real?.plannedItemId;
   const prefill = slot.item_id ? kb.prefill[slot.item_id] : undefined;
 
   const done = async () => {
@@ -134,10 +161,10 @@ function SlotRow({
       kind: kb.kind,
       title: actual?.name ?? planned?.name ?? slot.label,
       target,
-      status: log?.status === 'swapped' ? 'swapped' : 'done',
+      status: swappedIn ? 'swapped' : 'done',
       item: actual ?? planned ?? null,
-      prefill: log?.actualItemId ? (kb.prefill[log.actualItemId] ?? prefill) : prefill,
-      previous: log && log.status !== 'skipped_intentional' ? log : null,
+      prefill: real?.actualItemId ? (kb.prefill[real.actualItemId] ?? prefill) : prefill,
+      previous: real && real.status !== 'skipped_intentional' ? real : null,
     });
 
   return (
@@ -146,7 +173,7 @@ function SlotRow({
         <div className="min-w-0">
           <p className="text-xs text-slate-500 dark:text-slate-400">{slot.label}</p>
           <p className="font-medium">
-            {log?.status === 'swapped' && actual ? (
+            {swappedIn ? (
               <>
                 {actual.name}{' '}
                 <span className="text-xs font-normal text-slate-500 line-through">
@@ -160,9 +187,9 @@ function SlotRow({
           {planned && slot.guidance && (
             <p className="text-sm text-slate-600 italic dark:text-slate-300">{slot.guidance}</p>
           )}
-          {log && (
+          {real && (
             <p className="mt-0.5 truncate text-sm text-slate-500 dark:text-slate-400">
-              {summary(log, actual)}
+              {summary(real, actual)}
             </p>
           )}
         </div>
@@ -170,9 +197,7 @@ function SlotRow({
           <span
             data-testid="slot-status"
             className={`shrink-0 rounded-full px-2.5 py-1 text-xs font-medium ${
-              log.status === 'skipped_intentional'
-                ? 'bg-slate-200 text-slate-700 dark:bg-slate-700 dark:text-slate-200'
-                : 'bg-emerald-100 text-emerald-800 dark:bg-emerald-900/50 dark:text-emerald-200'
+              CHIP_CLASS[log.status] ?? DONE_CHIP
             }`}
           >
             {STATUS_TEXT[log.status]}
@@ -181,10 +206,14 @@ function SlotRow({
         )}
       </div>
       <div className="mt-2 flex flex-wrap gap-2">
-        {log ? (
+        {real ? (
           <button type="button" className={tapClass} onClick={logIt}>
-            {log.status === 'skipped_intentional' ? 'Log anyway' : 'Edit'}
+            {real.status === 'skipped_intentional' ? 'Log anyway' : 'Edit'}
           </button>
+        ) : locked ? (
+          <p className="text-sm text-slate-500 dark:text-slate-400">
+            Locked: too late to log this day.
+          </p>
         ) : (
           <>
             <button type="button" className={tapClass} onClick={() => void done()}>
@@ -220,11 +249,13 @@ function SlotRow({
 function KindCard({
   kb,
   date,
+  today,
   outbox,
   open,
 }: {
   kb: TodayBlock;
   date: string;
+  today: string;
   outbox: OutboxEntry[];
   open: (s: SheetState) => void;
 }) {
@@ -250,10 +281,15 @@ function KindCard({
   );
   const extras = logs.filter((l) => l.slotKey === null);
   const notStarted = block.startDate !== null && block.startDate > date;
+  const locked = date < today && isLocked(date, block.lockThrough);
+  const open_ = (s: PlanSlot, sessionKey: string) => {
+    const l = bySlot.get(`${sessionKey}|${s.key}`);
+    return !l || isGap(l);
+  };
 
   const fill = async (session: PlanSession) => {
     const todo = session.slots.filter(
-      (s) => s.item_id && !bySlot.has(`${session.key}|${s.key}`) && kb.prefill[s.item_id],
+      (s) => s.item_id && open_(s, session.key) && kb.prefill[s.item_id],
     );
     const usable = todo.filter((s) => {
       const p = kb.prefill[s.item_id!]!;
@@ -278,6 +314,8 @@ function KindCard({
           sessionKey: session.key,
           slotKey: s.key,
           plannedItemId: s.item_id,
+          replaces: bySlot.get(`${session.key}|${s.key}`) ?? null,
+          today,
         },
         p.sets.length
           ? { status: 'done', actualItemId: s.item_id, payload: { sets: p.sets } }
@@ -302,6 +340,13 @@ function KindCard({
           {block.name}
         </Link>
       </div>
+      <PauseBanner kb={kb} date={date} today={today} />
+      {locked && (
+        <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
+          Locked: late logs end on {formatDate(block.lockThrough!)}. Logged days can still be
+          corrected.
+        </p>
+      )}
       {notStarted && block.startDate && (
         <p className="mt-1 text-sm text-slate-500">Starts {formatDate(block.startDate)}.</p>
       )}
@@ -312,7 +357,7 @@ function KindCard({
         <div key={session.key} className="mt-3">
           <div className="flex items-center justify-between gap-2">
             <h3 className="font-semibold">{session.name}</h3>
-            {kb.kind === 'workout' && (
+            {kb.kind === 'workout' && !locked && (
               <button
                 type="button"
                 className="min-h-10 text-sm font-medium text-sky-600 dark:text-sky-400"
@@ -334,6 +379,8 @@ function KindCard({
                   log={log}
                   pending={!!log && pending.has(log.id)}
                   date={date}
+                  today={today}
+                  locked={locked}
                   open={open}
                 />
               );
@@ -357,7 +404,7 @@ function KindCard({
           ))}
         </ul>
       )}
-      {block.status === 'active' && !notStarted && (
+      {block.status === 'active' && !notStarted && !locked && (
         <button
           type="button"
           className="mt-3 min-h-10 text-sm font-medium text-sky-600 dark:text-sky-400"
@@ -367,6 +414,134 @@ function KindCard({
         </button>
       )}
     </Card>
+  );
+}
+
+/** The block's pause, current or coming, with Resume (SPEC §5.10). */
+function PauseBanner({ kb, date, today }: { kb: TodayBlock; date: string; today: string }) {
+  const qc = useQueryClient();
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const block = kb.block!;
+  const pause = block.pause;
+  if (!kb.paused && !pause) return null;
+  const resume = async (extend: boolean) => {
+    setBusy(true);
+    setError(null);
+    try {
+      await resumeBlock(block.id, extend);
+      await Promise.all([
+        qc.invalidateQueries({ queryKey: TODAY_KEY }),
+        qc.invalidateQueries({ queryKey: BLOCKS_KEY }),
+      ]);
+    } catch (e) {
+      setError(errorText(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+  const text =
+    pause && pause.startDate > today
+      ? `Pause from ${formatDate(pause.startDate)}${pause.endDate ? ` to ${formatDate(pause.endDate)}` : ''}.`
+      : kb.paused && date !== today
+        ? 'Paused on this day.'
+        : `Paused${pause?.endDate ? ` until ${formatDate(pause.endDate)}` : ''}.`;
+  return (
+    <div
+      role="status"
+      aria-label={`${BLOCK_KIND_LABELS[kb.kind]} pause`}
+      className="mt-2 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-900 dark:bg-amber-950 dark:text-amber-100"
+    >
+      <p>
+        {text}
+        {pause?.reason ? ` ${pause.reason}` : ''}
+      </p>
+      {pause && date === today && (
+        <div className="mt-2 flex flex-wrap gap-2">
+          <button
+            type="button"
+            className={tapClass}
+            disabled={busy}
+            onClick={() => void resume(false)}
+          >
+            {pause.startDate > today ? 'Cancel pause' : 'Resume'}
+          </button>
+          {block.endDate && pause.startDate <= today && (
+            <button
+              type="button"
+              className={tapClass}
+              disabled={busy}
+              onClick={() => void resume(true)}
+            >
+              Resume and push end back
+            </button>
+          )}
+        </div>
+      )}
+      {error && <p className="mt-1 text-red-700 dark:text-red-300">{error}</p>}
+    </div>
+  );
+}
+
+/** The default-change prompt (SPEC §5.9): make a swap the slot's default from tomorrow? */
+function PromptCard({ prompt }: { prompt: SwapPrompt }) {
+  const qc = useQueryClient();
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const answer = async (response: 'yes' | 'not_now' | 'never') => {
+    setBusy(true);
+    setError(null);
+    try {
+      await answerSwapPrompt(prompt.id, response);
+      await Promise.all([
+        qc.invalidateQueries({ queryKey: TODAY_KEY }),
+        qc.invalidateQueries({ queryKey: BLOCKS_KEY }),
+      ]);
+    } catch (e) {
+      setError(errorText(e));
+      setBusy(false);
+    }
+  };
+  const times = `${prompt.count} ${prompt.count === 1 ? 'time' : 'times'}${prompt.trigger === 'consecutive' ? ' in a row' : ''}`;
+  return (
+    <div
+      role="group"
+      aria-label="Change the default?"
+      className="mt-3 rounded-lg bg-violet-50 px-3 py-2 text-sm text-violet-950 dark:bg-violet-950 dark:text-violet-100"
+    >
+      <p>
+        You picked <span className="font-medium">{prompt.itemName}</span>
+        {prompt.plannedName ? ` over ${prompt.plannedName}` : ''} for {prompt.slotLabel} in{' '}
+        {prompt.blockName} {times}. Make it the default from tomorrow?
+      </p>
+      <div className="mt-2 flex flex-wrap gap-2">
+        <button
+          type="button"
+          className={tapClass}
+          disabled={busy}
+          onClick={() => void answer('yes')}
+        >
+          Yes
+        </button>
+        <button
+          type="button"
+          className={tapClass}
+          disabled={busy}
+          onClick={() => void answer('not_now')}
+        >
+          Not now
+        </button>
+        <button
+          type="button"
+          className={tapClass}
+          disabled={busy}
+          onClick={() => void answer('never')}
+        >
+          Never for this slot
+        </button>
+      </div>
+      {error && <p className="mt-1 text-red-700 dark:text-red-300">{error}</p>}
+    </div>
   );
 }
 
@@ -466,6 +641,10 @@ export function Today() {
         </p>
       ))}
 
+      {data?.prompts.map((p) => (
+        <PromptCard key={p.id} prompt={p} />
+      ))}
+
       {today.isPending && <p className="mt-6 text-sm text-slate-500">Loading…</p>}
       {today.isError && (
         <p role="alert" className="mt-6 text-sm text-red-600 dark:text-red-400">
@@ -478,7 +657,13 @@ export function Today() {
         <div className="mt-4 space-y-4">
           {data.kinds.map((kb) => (
             <section key={kb.kind} aria-label={BLOCK_KIND_LABELS[kb.kind]}>
-              <KindCard kb={kb} date={data.date} outbox={outbox} open={setSheet} />
+              <KindCard
+                kb={kb}
+                date={data.date}
+                today={data.today}
+                outbox={outbox}
+                open={setSheet}
+              />
             </section>
           ))}
         </div>

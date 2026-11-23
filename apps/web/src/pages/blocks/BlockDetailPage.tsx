@@ -15,11 +15,14 @@ import {
   formatDate,
   getBlock,
   listBlocks,
+  pauseBlock,
   queueBlock,
+  resumeBlock,
   rerunBlock,
   unqueueBlock,
 } from '../../lib/blocks';
 import { blockDates, groupOf } from './BlocksList';
+import { PauseForm } from './PauseForm';
 
 const STATUS_TEXT = { active: 'Active', queued: 'Queued', draft: 'Draft', archived: 'Archived' };
 
@@ -32,6 +35,7 @@ export function BlockDetailPage() {
   const [startDate, setStartDate] = useState(deviceToday());
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
+  const [pausing, setPausing] = useState(false);
 
   const block = useQuery({
     queryKey: [...BLOCKS_KEY, 'detail', id, version ?? 'latest'],
@@ -73,6 +77,13 @@ export function BlockDetailPage() {
   const queuedBehind = all.data?.find((x) => x.queuedAfterBlockId === b.id);
   const isDraft = b.status === 'draft';
   const busy = act.isPending;
+  const pause = b.pause;
+  const today = deviceToday();
+  const resume = (extend: boolean) =>
+    act.mutate(async () => {
+      await resumeBlock(id, extend);
+      return { id };
+    });
 
   return (
     <section className="py-6">
@@ -136,6 +147,44 @@ export function BlockDetailPage() {
               </Button>
             )}
           </>
+        )}
+        {b.status === 'active' && !pause && !pausing && (
+          <Button variant="secondary" disabled={busy} onClick={() => setPausing(true)}>
+            Pause
+          </Button>
+        )}
+        {b.status === 'active' && !pause && pausing && (
+          <PauseForm
+            label="Pause block"
+            showExtend={b.endDate !== null}
+            onCancel={() => setPausing(false)}
+            onSubmit={async (body) => {
+              await pauseBlock(id, body);
+              setPausing(false);
+              await qc.invalidateQueries({ queryKey: BLOCKS_KEY });
+              await qc.invalidateQueries({ queryKey: ['today'] });
+            }}
+          />
+        )}
+        {pause && (
+          <div className="space-y-2" data-testid="block-pause">
+            <p className="text-sm">
+              {pause.startDate > today ? 'Pause planned from' : 'Paused since'}{' '}
+              {formatDate(pause.startDate)}
+              {pause.endDate ? ` until ${formatDate(pause.endDate)}` : ''}
+              {pause.reason ? ` · ${pause.reason}` : ''}
+            </p>
+            <div className="grid grid-cols-2 gap-2">
+              <Button variant="secondary" disabled={busy} onClick={() => resume(false)}>
+                {pause.startDate > today ? 'Cancel pause' : 'Resume'}
+              </Button>
+              {b.endDate && pause.startDate <= today && (
+                <Button variant="secondary" disabled={busy} onClick={() => resume(true)}>
+                  Resume, push end back
+                </Button>
+              )}
+            </div>
+          </div>
         )}
         {group === 'queued' && (
           <Button
@@ -236,6 +285,24 @@ export function BlockDetailPage() {
           }}
         />
       </Card>
+
+      {b.pauses.length > 0 && (
+        <>
+          <h2 className="mt-6 text-lg font-semibold">Pauses</h2>
+          <ul
+            aria-label="Pauses"
+            className="mt-2 divide-y divide-slate-200 overflow-hidden rounded-2xl bg-white text-sm shadow-sm dark:divide-slate-700 dark:bg-slate-800"
+          >
+            {[...b.pauses].reverse().map((p) => (
+              <li key={p.id} className="px-4 py-2.5">
+                {formatDate(p.startDate)} – {p.endDate ? formatDate(p.endDate) : 'ongoing'}
+                {p.reason ? ` · ${p.reason}` : ''}
+                {p.extendEnd ? ' · end pushed back' : ''}
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
 
       <h2 className="mt-6 text-lg font-semibold">Revisions</h2>
       <ul className="mt-2 divide-y divide-slate-200 overflow-hidden rounded-2xl bg-white text-sm shadow-sm dark:divide-slate-700 dark:bg-slate-800">

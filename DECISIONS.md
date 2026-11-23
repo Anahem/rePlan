@@ -443,3 +443,65 @@ options.
   it with Dismiss. Other failures leave it queued for the next try.
 - Library search and swap lists aren't cached. The block-end banner on Today uses
   `block_end_reminder_days`; the push notification comes in M9.
+
+### 55. Late logs and missed rows — 2026-11-23 IST
+
+Amends #48 now that M5 is built.
+
+- A log for a past date that fills a gap (no log yet, or a `missed` or `paused` row) is stored as
+  `late_logged` and written as event `log.late`. Skipping on purpose stays
+  `skipped_intentional`. A correction of a late log stays `late_logged`.
+- A new log on a slot that already has a current log becomes that log's next version, even
+  without `supersedes_id`. That is how a late log replaces the missed row.
+- Missed and paused rows can't be removed (409 `not_a_log`); a log can be written over them.
+- Archived blocks still take corrections only; a late log on one gets 409 `block_archived`.
+- A swap's stored status is `late_logged` when late; the actual item still shows the swap.
+
+### 56. Closing days — 2026-11-23 IST
+
+- Days close when Today is read and every 15 minutes in the server (first run at start). Each
+  block's progress is kept in settings key `state.days_closed_through`, so a day closes once.
+- The job uses the time zone of the latest event, else `DEFAULT_TZ`, for "today".
+- A closed day writes one row per unlogged slot with an empty payload and the event `day.closed`
+  `{ date, status, slots }` (a new event type).
+
+### 57. Pauses — 2026-11-23 IST
+
+- Only an active block can be paused, one open or planned pause at a time (409
+  `already_paused`). The start is today or later; the end, when given, is on or after it.
+- Resume ends the pause yesterday. Resuming a pause that hasn't started cancels it.
+- Pushing the end back: a pause with an end date and `extend_end` moves the block's end at once;
+  otherwise Resume can do it (`extend_end` on resume). The block's end never moves twice for the
+  same days. Revisions keep the added days.
+- Pause all skips blocks that already have a pause, and pauses only the kinds asked for (all
+  active blocks by default). Pause and resume need a connection. Events `block.paused` and
+  `block.resumed`.
+
+### 58. Lock — 2026-11-23 IST
+
+- `blocks.lock_through` is set by Replan in M7. Until then nothing sets it, so nothing is locked.
+- On a locked date Today hides Done, Swap, Skip, Log and extra sessions for unlogged slots and
+  says the day is locked; Edit still works. Corrections there add `after_lock: true` to
+  `log.edited` and `log.deleted`.
+
+### 59. Default-change prompt — 2026-11-23 IST
+
+- Settings key `swap_prompts` holds mode and threshold per kind; defaults are workout total 3,
+  skincare consecutive 3, diet total 3.
+- Counts use the slot's current logs with `logged_at` after the last answer for the slot, so
+  Not now starts the count again. Never stops prompts for that slot of that block.
+- No new prompt while one is waiting for the slot. Events `swap_prompt.shown` and
+  `swap_prompt.answered` (new types).
+- Yes writes revision `default_change`, effective tomorrow, setting the item as the default of
+  that slot key in every day the session appears. Day plans from tomorrow are rebuilt.
+- Answering needs a connection. Answering twice is a no-op.
+
+### 60. Prompts on Today — 2026-11-23 IST
+
+- Waiting prompts show at the top of Today on any date, with Yes, Not now and Never for this
+  slot. They appear after the swap syncs.
+
+### 61. Today response defaults — 2026-11-23 IST
+
+- `paused`, `prompts`, `lockThrough`, `pause` and `pauses` default when missing, so a Today
+  response cached offline before M5 still opens.

@@ -1,7 +1,10 @@
 import { BLOCK_KINDS, type BlockSummary } from '@replan/shared';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useState } from 'react';
 import { Link } from 'react-router';
-import { BLOCKS_KEY, BLOCK_KIND_LABELS, formatDate, listBlocks } from '../../lib/blocks';
+import { Card } from '../../components/ui';
+import { BLOCKS_KEY, BLOCK_KIND_LABELS, formatDate, listBlocks, pauseAll } from '../../lib/blocks';
+import { PauseForm } from './PauseForm';
 
 type Group = 'active' | 'queued' | 'draft' | 'archived';
 const GROUP_LABELS: Record<Group, string> = {
@@ -26,6 +29,10 @@ export function blockDates(b: BlockSummary): string {
 /** Blocks tab (SPEC §6): lists by kind, then active, queued, drafts, archived. */
 export function BlocksList() {
   const blocks = useQuery({ queryKey: [...BLOCKS_KEY, 'list'], queryFn: listBlocks });
+  const qc = useQueryClient();
+  const [pausing, setPausing] = useState(false);
+  const [notice, setNotice] = useState('');
+  const pausable = (blocks.data ?? []).filter((b) => b.status === 'active' && !b.pause);
 
   return (
     <section className="py-6">
@@ -46,6 +53,40 @@ export function BlocksList() {
           </Link>
         </div>
       </div>
+
+      {pausable.length > 0 && !pausing && (
+        <button
+          type="button"
+          className="mt-3 min-h-10 text-sm font-medium text-sky-600 dark:text-sky-400"
+          onClick={() => {
+            setNotice('');
+            setPausing(true);
+          }}
+        >
+          Pause all active blocks
+        </button>
+      )}
+      {pausing && (
+        <Card className="mt-3">
+          <PauseForm
+            label="Pause all"
+            showExtend={pausable.some((b) => b.endDate !== null)}
+            onCancel={() => setPausing(false)}
+            onSubmit={async (body) => {
+              const made = await pauseAll(body);
+              setPausing(false);
+              setNotice(`Paused ${made.length} ${made.length === 1 ? 'block' : 'blocks'}.`);
+              await qc.invalidateQueries({ queryKey: BLOCKS_KEY });
+              await qc.invalidateQueries({ queryKey: ['today'] });
+            }}
+          />
+        </Card>
+      )}
+      {notice && (
+        <p role="status" className="mt-2 text-sm text-slate-500 dark:text-slate-400">
+          {notice}
+        </p>
+      )}
 
       {blocks.isPending && <p className="mt-6 text-sm text-slate-500">Loading…</p>}
       {blocks.isError && (
@@ -84,7 +125,12 @@ export function BlocksList() {
                         <Link to={`/blocks/${b.id}`} className="block min-h-12 px-4 py-2.5">
                           <span className="font-medium">{b.name}</span>
                           <span className="mt-0.5 block truncate text-xs text-slate-500 dark:text-slate-400">
-                            {[b.purposeTag, blockDates(b), `v${b.latestVersion}`]
+                            {[
+                              b.purposeTag,
+                              blockDates(b),
+                              `v${b.latestVersion}`,
+                              b.pause ? 'paused' : null,
+                            ]
                               .filter(Boolean)
                               .join(' · ')}
                           </span>

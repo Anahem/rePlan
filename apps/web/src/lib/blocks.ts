@@ -11,6 +11,8 @@ import {
   type CsvPreview,
   type ImportFix,
   type ImportPreview,
+  type PauseBody,
+  type Pause,
   TZ_HEADER,
 } from '@replan/shared';
 import { z } from 'zod';
@@ -70,6 +72,23 @@ export const archiveBlock = async (id: string): Promise<BlockDetail> =>
 
 export const rerunBlock = async (id: string, from: 'original' | 'latest'): Promise<BlockDetail> =>
   detail(await api(`/api/blocks/${id}/rerun`, { body: { from } }));
+
+// Pauses and default-change prompts (SPEC §5.9, §5.10). These need a connection.
+
+export const pauseBlock = (id: string, body: PauseBody): Promise<Pause> =>
+  api(`/api/blocks/${id}/pause`, { body });
+
+export const pauseAll = (body: PauseBody & { kinds?: BlockKind[] }): Promise<Pause[]> =>
+  api('/api/pauses', { body });
+
+export const resumeBlock = (id: string, extendEnd: boolean): Promise<Pause> =>
+  api(`/api/blocks/${id}/resume`, { body: { extend_end: extendEnd } });
+
+export const answerSwapPrompt = (
+  id: string,
+  response: 'yes' | 'not_now' | 'never',
+): Promise<{ revisedVersion: number | null }> =>
+  api(`/api/swap-prompts/${id}/answer`, { body: { response } });
 
 /** Downloads the export (SPEC §4) through a blob so the session cookie and tz header go along. */
 export async function downloadExport(id: string, version: number): Promise<string> {
@@ -169,6 +188,12 @@ const ERROR_TEXT: Record<string, string> = {
   unresolved_names: 'Choose what to do with every unmatched name first.',
   name_taken: 'An item with that name already exists.',
   invalid_definition: 'The block definition is not valid.',
+  locked: 'This day is locked: late logs are no longer accepted for it.',
+  already_paused: 'This block already has a pause. Resume it first.',
+  not_paused: 'This block is not paused.',
+  not_active: 'Only an active block can be paused.',
+  not_a_log: 'A missed or paused day has nothing to remove.',
+  block_archived: 'This block is archived, so the day can only be corrected.',
 };
 
 /** A readable message for a failed block or import request. */
