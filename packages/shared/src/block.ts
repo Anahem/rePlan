@@ -380,6 +380,18 @@ export function localDate(instant: Date, tz: string, dayEndHour = 3): string {
 // ---------------------------------------------------------------------------
 // API shapes
 
+/** A pause of one block (SPEC §5.10). */
+export const pauseSchema = z.object({
+  id: z.string(),
+  blockId: z.string(),
+  startDate: z.string(),
+  /** Null while ongoing. */
+  endDate: z.string().nullable(),
+  reason: z.string().nullable(),
+  extendEnd: z.boolean(),
+});
+export type Pause = z.infer<typeof pauseSchema>;
+
 export const blockSummarySchema = z.object({
   id: z.string(),
   kind: z.enum(BLOCK_KINDS),
@@ -395,6 +407,10 @@ export const blockSummarySchema = z.object({
   activatedAt: z.string().nullable(),
   archivedAt: z.string().nullable(),
   latestVersion: z.number().int(),
+  /** Late logs are refused up to and including this date (SPEC §5.5). */
+  lockThrough: z.string().nullable().default(null),
+  /** The ongoing or next pause, if any. */
+  pause: pauseSchema.nullable().default(null),
 });
 export type BlockSummary = z.infer<typeof blockSummarySchema>;
 
@@ -418,6 +434,7 @@ export type ResolvedItem = z.infer<typeof resolvedItemSchema>;
 
 export const blockDetailSchema = blockSummarySchema.extend({
   revisions: z.array(revisionSummarySchema),
+  pauses: z.array(pauseSchema).default([]),
   /** Definition of the requested (default latest) revision, defaults as item IDs. */
   definition: z.record(z.string(), z.unknown()),
   version: z.number().int(),

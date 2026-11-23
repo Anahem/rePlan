@@ -6,14 +6,13 @@ import {
   daysBetween,
   logPayloadSchema,
   payloadIssues,
-  planDates,
-  planForDate,
   prefillFor,
   rankAlternatives,
   resolveMerged,
-  type BlockDefinition,
+  isLocked,
+  isPaused,
+  writeKind,
   type BlockKind,
-  type DayPlan,
   type LogCreateBody,
   type LogDeleteBody,
   type LogType,
@@ -26,20 +25,21 @@ import {
   type TodayResponse,
   logCreateBodySchema,
   logDeleteBodySchema,
-  newId,
 } from '@replan/shared';
-import { and, asc, desc, eq, inArray, isNull, lte } from 'drizzle-orm';
+import { and, asc, eq, inArray, isNull } from 'drizzle-orm';
 import { runTransitions, todayFor, type BlockRow } from '../blocks/service.js';
 import type { Conn } from '../db/index.js';
-import { blockRevisions, blocks, dayPlans, libraryItems, slotLogs } from '../db/schema.js';
+import { blocks, libraryItems, slotLogs } from '../db/schema.js';
 import { ApiError } from '../errors.js';
 import { writeEvent } from '../events.js';
 import type { ActionContext } from '../library/service.js';
 import { getSetting } from '../settings.js';
+import { checkSwapPrompt, closeDays, pendingPrompts } from '../timerules/service.js';
+import { currentPause, blockPauseRows } from '../blocks/service.js';
+import { blockCovers, ensurePlans, planFor } from './plans.js';
 
 type LogRow = typeof slotLogs.$inferSelect;
 type ItemRow = typeof libraryItems.$inferSelect;
-type PlanRow = typeof dayPlans.$inferSelect;
 
 export function toLog(row: LogRow): SlotLog {
   return {
@@ -60,107 +60,6 @@ export function toLog(row: LogRow): SlotLog {
     supersedesId: row.supersedesId,
     deleted: row.deleted,
   };
-}
-
-const blockCovers = (b: BlockRow, date: string) =>
-  b.startDate !== null && b.startDate <= date && (b.endDate === null || date <= b.endDate);
-
-// ---------------------------------------------------------------------------
-// Day plans (SPEC §5.3)
-
-/** The revision in force on a date: the latest one effective by then, else the first. */
-function revisionFor(db: Conn, blockId: string, date: string) {
-  return (
-    db
-      .select()
-      .from(blockRevisions)
-      .where(and(eq(blockRevisions.blockId, blockId), lte(blockRevisions.effectiveFrom, date)))
-      .orderBy(desc(blockRevisions.version))
-      .limit(1)
-      .get() ??
-    db
-      .select()
-      .from(blockRevisions)
-      .where(eq(blockRevisions.blockId, blockId))
-      .orderBy(asc(blockRevisions.version))
-      .limit(1)
-      .get()
-  );
-}
-
-function currentPlanRow(db: Conn, blockId: string, date: string): PlanRow | undefined {
-  return db
-    .select()
-    .from(dayPlans)
-    .where(
-      and(eq(dayPlans.blockId, blockId), eq(dayPlans.date, date), isNull(dayPlans.supersededById)),
-    )
-    .get();
-}
-
-function hasLogs(db: Conn, blockId: string, date: string): boolean {
-  return !!db
-    .select({ id: slotLogs.id })
-    .from(slotLogs)
-    .where(and(eq(slotLogs.blockId, blockId), eq(slotLogs.date, date)))
-    .get();
-}
-
-function insertPlan(
-  db: Conn,
-  block: BlockRow,
-  date: string,
-  ctx: ActionContext,
-  replaces?: PlanRow,
-): PlanRow | undefined {
-  const rev = revisionFor(db, block.id, date);
-  if (!rev) return undefined;
-  const row: PlanRow = {
-    id: newId(),
-    blockId: block.id,
-    date,
-    revisionId: rev.id,
-    plan: planForDate(rev.definition as unknown as BlockDefinition, date) as unknown as Record<
-      string,
-      unknown
-    >,
-    source: 'generated',
-    replanProposalId: null,
-    supersededById: null,
-    createdAt: ctx.now.toISOString(),
-  };
-  db.insert(dayPlans).values(row).run();
-  if (replaces) {
-    db.update(dayPlans).set({ supersededById: row.id }).where(eq(dayPlans.id, replaces.id)).run();
-  }
-  return row;
-}
-
-/**
- * Keeps day plans from today to today + 14 days (SPEC §5.3). A plan whose
- * revision is no longer the one in force is replaced for future dates, and for
- * today only while nothing is logged on it. Past plans never change.
- */
-export function ensurePlans(db: Conn, block: BlockRow, today: string, ctx: ActionContext): void {
-  if (block.status !== 'active' || !block.startDate) return;
-  for (const date of planDates(block.startDate, block.endDate, today)) {
-    const cur = currentPlanRow(db, block.id, date);
-    if (!cur) {
-      insertPlan(db, block, date, ctx);
-      continue;
-    }
-    if (cur.source !== 'generated') continue;
-    const rev = revisionFor(db, block.id, date);
-    if (!rev || rev.id === cur.revisionId) continue;
-    if (date > today || !hasLogs(db, block.id, date)) insertPlan(db, block, date, ctx, cur);
-  }
-}
-
-/** The plan for a date in the block's range; generated and kept if it doesn't exist yet. */
-function planFor(db: Conn, block: BlockRow, date: string, ctx: ActionContext): DayPlan | null {
-  if (!blockCovers(block, date)) return null;
-  const row = currentPlanRow(db, block.id, date) ?? insertPlan(db, block, date, ctx);
-  return row ? (row.plan as unknown as DayPlan) : null;
 }
 
 // ---------------------------------------------------------------------------
@@ -279,6 +178,7 @@ function blockLogs(db: Conn, blockId: string, date: string): SlotLog[] {
 
 export function todayView(db: Conn, date: string | undefined, ctx: ActionContext): TodayResponse {
   runTransitions(db, ctx);
+  closeDays(db, ctx);
   const today = todayFor(db, ctx);
   const day = date ?? today;
   if (day > today) throw new ApiError(400, 'future_date');
@@ -290,6 +190,7 @@ export function todayView(db: Conn, date: string | undefined, ctx: ActionContext
     const empty: TodayBlock = {
       kind,
       block: null,
+      paused: false,
       plan: null,
       logs: [],
       items: {},
@@ -348,7 +249,10 @@ export function todayView(db: Conn, date: string | undefined, ctx: ActionContext
         status: block.status,
         startDate: block.startDate,
         endDate: block.endDate,
+        lockThrough: block.lockThrough,
+        pause: currentPause(db, block.id, today),
       },
+      paused: isPaused(day, blockPauseRows(db, block.id)),
       plan,
       logs,
       items,
@@ -356,7 +260,7 @@ export function todayView(db: Conn, date: string | undefined, ctx: ActionContext
       staples,
     };
   });
-  return { date: day, today, kinds, endingSoon };
+  return { date: day, today, kinds, endingSoon, prompts: pendingPrompts(db) };
 }
 
 // ---------------------------------------------------------------------------
@@ -366,6 +270,32 @@ function requireBlock(db: Conn, id: string): BlockRow {
   const row = db.select().from(blocks).where(eq(blocks.id, id)).get();
   if (!row) throw new ApiError(404, 'not_found');
   return row;
+}
+
+function currentSlotLog(
+  db: Conn,
+  blockId: string,
+  date: string,
+  sessionKey: string,
+  slotKey: string,
+): LogRow | undefined {
+  const rows = db
+    .select()
+    .from(slotLogs)
+    .where(
+      and(
+        eq(slotLogs.blockId, blockId),
+        eq(slotLogs.date, date),
+        eq(slotLogs.sessionKey, sessionKey),
+        eq(slotLogs.slotKey, slotKey),
+      ),
+    )
+    .all();
+  // Including deleted heads: a new log continues the chain.
+  const superseded = new Set(rows.map((r) => r.supersedesId));
+  return rows
+    .filter((r) => !superseded.has(r.id))
+    .sort((a, b) => (a.loggedAt < b.loggedAt ? 1 : -1))[0];
 }
 
 function findLog(db: Conn, id: string): LogRow | undefined {
@@ -393,7 +323,7 @@ export function createLog(
   db: Conn,
   raw: LogCreateBody,
   ctx: ActionContext,
-): { log: SlotLog; created: boolean } {
+): { log: SlotLog; created: boolean; promptId?: string | null } {
   const parsed = logCreateBodySchema.safeParse(raw);
   if (!parsed.success) {
     throw new ApiError(
@@ -417,8 +347,7 @@ export function createLog(
     let slotKey: string | null;
     let extraName: string | null = null;
     let planned: string | null;
-    let version = 1;
-    const prev = body.supersedes_id ? findLog(tx, body.supersedes_id) : undefined;
+    let prev = body.supersedes_id ? findLog(tx, body.supersedes_id) : undefined;
     if (body.supersedes_id) {
       if (!prev || prev.blockId !== block.id || prev.date !== body.date) {
         throw new ApiError(404, 'not_found');
@@ -427,25 +356,31 @@ export function createLog(
       slotKey = prev.slotKey;
       extraName = prev.extraSessionName;
       planned = prev.plannedItemId;
-      version = prev.version + 1;
+    } else if (body.slot_key) {
+      const plan = planFor(tx, block, body.date, ctx);
+      const session = plan?.sessions.find((s) => s.key === body.session_key);
+      const slot = session?.slots.find((s) => s.key === body.slot_key);
+      if (!session || !slot) throw new ApiError(400, 'unknown_slot');
+      sessionKey = session.key;
+      slotKey = slot.key;
+      planned = slot.item_id;
+      // A log for a slot that already has one (e.g. its missed row) becomes its next version.
+      prev = currentSlotLog(tx, block.id, body.date, sessionKey, slotKey);
     } else {
-      // New logs go on the active block; archived blocks take corrections only (SPEC §5.5).
+      if (!body.extra_session_name) bad('extra_session_name', 'Name the extra session');
+      sessionKey = EXTRA_SESSION_KEY;
+      slotKey = null;
+      extraName = body.extra_session_name ?? null;
+      planned = null;
+    }
+    const version = prev ? prev.version + 1 : 1;
+
+    // SPEC §5.5: late logs need the active block and an unlocked date; corrections don't.
+    const write = writeKind(body.date, today, prev && !prev.deleted ? prev.status : null);
+    const afterLock = isLocked(body.date, block.lockThrough);
+    if (write !== 'correction') {
       if (block.status !== 'active') throw new ApiError(409, 'block_archived');
-      if (body.slot_key) {
-        const plan = planFor(tx, block, body.date, ctx);
-        const session = plan?.sessions.find((s) => s.key === body.session_key);
-        const slot = session?.slots.find((s) => s.key === body.slot_key);
-        if (!session || !slot) throw new ApiError(400, 'unknown_slot');
-        sessionKey = session.key;
-        slotKey = slot.key;
-        planned = slot.item_id;
-      } else {
-        if (!body.extra_session_name) bad('extra_session_name', 'Name the extra session');
-        sessionKey = EXTRA_SESSION_KEY;
-        slotKey = null;
-        extraName = body.extra_session_name ?? null;
-        planned = null;
-      }
+      if (write === 'late' && afterLock) throw new ApiError(409, 'locked');
     }
 
     let actual: ItemRow | null = null;
@@ -485,7 +420,11 @@ export function createLog(
       extraSessionName: extraName,
       plannedItemId: planned,
       actualItemId: actual?.id ?? null,
-      status: body.status,
+      status:
+        body.status !== 'skipped_intentional' &&
+        (write === 'late' || (write === 'correction' && prev?.status === 'late_logged'))
+          ? 'late_logged'
+          : body.status,
       detailLevel: block.kind === 'workout' ? body.detail_level : 'full',
       payload: body.payload as unknown as Record<string, unknown>,
       valueSource: 'manual',
@@ -514,12 +453,20 @@ export function createLog(
       status: row.status,
       version,
     };
-    if (prev) ev('log.edited', { ...summary, supersedes_id: prev.id });
-    else ev('log.created', summary);
-    if (row.status === 'swapped' && prev?.actualItemId !== row.actualItemId) {
+    if (write === 'late') ev('log.late', { ...summary, supersedes_id: prev?.id ?? null });
+    else if (prev) {
+      ev('log.edited', {
+        ...summary,
+        supersedes_id: prev.id,
+        ...(afterLock ? { after_lock: true } : {}),
+      });
+    } else ev('log.created', summary);
+    const isSwap = !!row.actualItemId && !!planned && row.actualItemId !== planned;
+    if (isSwap && prev?.actualItemId !== row.actualItemId) {
       ev('swap.logged', { ...summary, planned_item_id: planned, actual_item_id: row.actualItemId });
     }
-    return { log: toLog(row), created: true };
+    const prompt = checkSwapPrompt(tx, block, row, ctx);
+    return { log: toLog(row), created: true, promptId: prompt?.id ?? null };
   });
 }
 
@@ -531,6 +478,8 @@ export function deleteLog(db: Conn, id: string, raw: LogDeleteBody, ctx: ActionC
     if (existing) return toLog(existing);
     const prev = findLog(tx, id);
     if (!prev) throw new ApiError(404, 'not_found');
+    if (prev.status === 'missed' || prev.status === 'paused') throw new ApiError(409, 'not_a_log');
+    const block = requireBlock(tx, prev.blockId);
     const row: LogRow = {
       ...prev,
       id: body.id,
@@ -550,6 +499,7 @@ export function deleteLog(db: Conn, id: string, raw: LogDeleteBody, ctx: ActionC
         date: row.date,
         supersedes_id: prev.id,
         version: row.version,
+        ...(isLocked(row.date, block.lockThrough) ? { after_lock: true } : {}),
       },
       tz: ctx.tz,
       at: ctx.now,

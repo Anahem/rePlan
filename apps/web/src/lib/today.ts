@@ -11,6 +11,7 @@ import {
   type TodayResponse,
   type UserLogStatus,
   logPayloadSchema,
+  writeKind,
   EXTRA_SESSION_KEY,
 } from '@replan/shared';
 import { api, deviceTimeZone } from './api';
@@ -48,7 +49,15 @@ export interface LogTarget {
   slotKey: string | null;
   plannedItemId: string | null;
   extraSessionName?: string | null;
+  /** The missed or paused row this log fills, if any (SPEC §5.5). */
+  replaces?: SlotLog | null;
+  /** The app's today, to show a past-date log as late before it syncs. */
+  today?: string;
 }
+
+/** A row the day close wrote: there is a slot to log, not a log to edit. */
+export const isGap = (log: SlotLog | undefined | null): log is SlotLog =>
+  !!log && (log.status === 'missed' || log.status === 'paused');
 
 export interface LogInput {
   status: UserLogStatus;
@@ -64,6 +73,13 @@ export async function saveLog(target: LogTarget, input: LogInput): Promise<SlotL
   const id = newId();
   const loggedAt = new Date().toISOString();
   const payload = logPayloadSchema.parse(input.payload);
+  const previous = input.previous ?? target.replaces ?? null;
+  const kind = target.today
+    ? writeKind(target.date, target.today, previous?.status ?? null)
+    : 'new';
+  const late =
+    input.status !== 'skipped_intentional' &&
+    (kind === 'late' || (kind === 'correction' && previous?.status === 'late_logged'));
   const body: LogCreateBody = {
     id,
     block_id: target.blockId,
@@ -76,7 +92,7 @@ export async function saveLog(target: LogTarget, input: LogInput): Promise<SlotL
     detail_level: input.detailLevel ?? 'full',
     payload,
     logged_at: loggedAt,
-    supersedes_id: input.previous?.id ?? null,
+    supersedes_id: previous?.id ?? null,
   };
   const preview: SlotLog = {
     id,
@@ -90,13 +106,13 @@ export async function saveLog(target: LogTarget, input: LogInput): Promise<SlotL
       input.status === 'skipped_intentional'
         ? null
         : (input.actualItemId ?? target.plannedItemId ?? null),
-    status: input.status,
+    status: late ? 'late_logged' : input.status,
     detailLevel: input.detailLevel ?? 'full',
     payload,
     loggedAt,
     tz: deviceTimeZone(),
-    version: (input.previous?.version ?? 0) + 1,
-    supersedesId: input.previous?.id ?? null,
+    version: (previous?.version ?? 0) + 1,
+    supersedesId: previous?.id ?? null,
     deleted: false,
   };
   await enqueue('/api/logs', body, preview);

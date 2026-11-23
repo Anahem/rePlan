@@ -7,7 +7,9 @@ import {
   type BlockKind,
   type BlockSession,
   type Weekday,
+  pauseSchema,
 } from './block.js';
+import { swapPromptSchema } from './timerules.js';
 import { LOG_TYPES, type LogType } from './library.js';
 
 // ---------------------------------------------------------------------------
@@ -456,8 +458,14 @@ export const todayBlockSchema = z.object({
       status: z.enum(['draft', 'active', 'archived']),
       startDate: z.string().nullable(),
       endDate: z.string().nullable(),
+      /** Late logs are refused up to and including this date (SPEC §5.5). */
+      lockThrough: z.string().nullable(),
+      /** The ongoing or next pause. */
+      pause: pauseSchema.nullable(),
     })
     .nullable(),
+  /** The date is inside a pause of this block. */
+  paused: z.boolean().default(false),
   plan: dayPlanSchema.nullable(),
   /** Current logs for the date, extra sessions included. */
   logs: z.array(slotLogSchema),
@@ -478,6 +486,8 @@ export const todayResponseSchema = z.object({
   endingSoon: z.array(
     z.object({ blockId: z.string(), name: z.string(), endDate: z.string(), daysLeft: z.number() }),
   ),
+  /** Unanswered default-change prompts (SPEC §5.9). */
+  prompts: z.array(swapPromptSchema).default([]),
 });
 export type TodayResponse = z.infer<typeof todayResponseSchema>;
 

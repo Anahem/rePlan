@@ -1,3 +1,8 @@
+import {
+  DEFAULT_SWAP_PROMPTS,
+  swapPromptSettingsSchema,
+  type SwapPromptSettings,
+} from '@replan/shared';
 import { eq } from 'drizzle-orm';
 import type { Conn } from './db/index.js';
 import { settings } from './db/schema.js';
@@ -14,4 +19,24 @@ export function getSetting<K extends keyof typeof SETTING_DEFAULTS>(
 ): (typeof SETTING_DEFAULTS)[K] {
   const row = db.select().from(settings).where(eq(settings.key, key)).get();
   return (row?.value ?? SETTING_DEFAULTS[key]) as (typeof SETTING_DEFAULTS)[K];
+}
+
+/** Swap-prompt mode and threshold per kind (SPEC §5.9); Settings edits them in M9. */
+export function swapPromptSettings(db: Conn): SwapPromptSettings {
+  const row = db.select().from(settings).where(eq(settings.key, 'swap_prompts')).get();
+  const parsed = swapPromptSettingsSchema.safeParse(row?.value);
+  return { ...DEFAULT_SWAP_PROMPTS, ...(parsed.success ? parsed.data : {}) };
+}
+
+/** Internal bookkeeping values kept in `settings` (not user settings). */
+export function getState<T>(db: Conn, key: string, fallback: T): T {
+  const row = db.select().from(settings).where(eq(settings.key, key)).get();
+  return (row?.value as T | undefined) ?? fallback;
+}
+
+export function setState(db: Conn, key: string, value: unknown): void {
+  db.insert(settings)
+    .values({ key, value })
+    .onConflictDoUpdate({ target: settings.key, set: { value } })
+    .run();
 }

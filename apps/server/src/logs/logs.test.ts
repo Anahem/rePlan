@@ -281,6 +281,7 @@ describe('logging', () => {
     ).toBe(201);
     expect((await t.call('POST', `/api/blocks/${oldId}/archive`)).statusCode).toBe(200);
     await activeBlock(workout('New block'));
+    await today(); // closes past days (missed rows) first
     const before = t.db.select().from(slotLogs).all().length;
     const w = await workoutOf();
     expect(w.prefill[ids.legPress!]).toMatchObject({

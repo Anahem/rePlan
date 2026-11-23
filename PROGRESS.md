@@ -2,13 +2,13 @@
 
 ## Current status
 
-- Milestone: M4 – Today and logging (done, in pull request; merge to finish)
-- Last updated: 2026-11-23 23:05 IST
-- Done this session: recorded that M3 merged; built M4: day plans, Today screen, log sheets for
-  workout, skincare and diet, sets-only and set types, prefill, swaps, skip on purpose, extra
-  sessions, edits and removal as versions, and the offline outbox with sync. Acceptance tests 6
-  and 15 pass; the counting rules for 7 pass (charts come in M8).
-- Next step: merge the M4 pull request; then M5 – Time rules
+- Milestone: M5 – Time rules (done, in pull request; merge to finish)
+- Last updated: 2026-11-23 23:45 IST
+- Done this session: recorded that M4 merged; built M5: day close with missed and paused rows,
+  the 15-minute job, late logs, the lock, corrections after the lock, pauses (one block or all,
+  with or without pushing the end back) and the default-change prompt. Acceptance tests 4, 5, 8
+  and 9 pass; the lock part of 10 passes (Replan sets the lock in M7).
+- Next step: merge the M5 pull request; then M6 – Journal and metrics
 - Blockers: none
 
 ## Questions for Puneet
@@ -23,8 +23,8 @@
 | M1  | Auth                | done           | 2026-11-23 |
 | M2  | Data and library    | done           | 2026-11-23 |
 | M3  | Blocks              | done           | 2026-11-23 |
-| M4  | Today and logging   | done (PR open) | 2026-11-23 |
-| M5  | Time rules          | not started    |            |
+| M4  | Today and logging   | done           | 2026-11-23 |
+| M5  | Time rules          | done (PR open) | 2026-11-23 |
 | M6  | Journal and metrics | not started    |            |
 | M7  | Replan              | not started    |            |
 | M8  | Analysis and export | not started    |            |
@@ -37,13 +37,13 @@
 | 1   | Import rejects dosage fields with field path                                                  | passing               |
 | 2   | Import name matching suggests, saves alias, re-import matches                                 | passing               |
 | 3   | Second active workout block refused unless archived or queued                                 | passing               |
-| 4   | Log at 01:30 with day_end_hour 3 belongs to previous date                                     | not started           |
-| 5   | Unlogged slot becomes missed; inside pause becomes paused, excluded from adherence            | not started           |
+| 4   | Log at 01:30 with day_end_hour 3 belongs to previous date                                     | passing               |
+| 5   | Unlogged slot becomes missed; inside pause becomes paused, excluded from adherence            | passing               |
 | 6   | Prefill amber from other block, blank if never logged, nothing saved until confirmed          | passing               |
 | 7   | Sets-only counts in weekly sets but not volume/PRs; warm-ups in neither                       | rules pass; charts M8 |
-| 8   | Three total workout swaps trigger prompt; Yes creates revision effective tomorrow             | not started           |
-| 9   | Three consecutive skincare swaps trigger prompt; original resets count                        | not started           |
-| 10  | Replan unreachable locks nothing; after 202 late logs refused, corrections flagged after_lock | not started           |
+| 8   | Three total workout swaps trigger prompt; Yes creates revision effective tomorrow             | passing               |
+| 9   | Three consecutive skincare swaps trigger prompt; original resets count                        | passing               |
+| 10  | Replan unreachable locks nothing; after 202 late logs refused, corrections flagged after_lock | lock rules pass; M7   |
 | 11  | Invalid mocked AI changes dropped and recorded in validation_errors                           | not started           |
 | 12  | Rejecting a proposal changes nothing; accepting writes linked day plans                       | not started           |
 | 13  | Uploaded photo stripped of metadata; coordinates rounded to 2 dp                              | not started           |
@@ -64,6 +64,40 @@
 | ---- | ------ | ------- | ---------- | ------ |
 
 ## Change log (newest first)
+
+### 2026-11-23 23:45 IST – M5 Time rules
+
+- What:
+  - Shared (`packages/shared/src/timerules.ts`): pause checks, dates to close, closed status,
+    adherence counts without paused days, late/new/correction rule, lock check, prompt counting
+    (total and consecutive), prompt and pause API shapes. Block and Today shapes gain the lock
+    date, the current pause and the pauses list.
+  - Server (`apps/server/src/timerules/service.ts`, `jobs.ts`): day close writes `missed` or
+    `paused` rows for unlogged slots (event `day.closed`) on every Today read and every 15
+    minutes; late logs become `late_logged` and supersede the missed row; late logs on or before
+    `lock_through` get 409 `locked`; corrections there carry `after_lock`; pause and resume one
+    block (`POST /api/blocks/:id/pause|resume`) or all (`POST /api/pauses`), optionally pushing
+    the end date back; default-change prompts after 3 swaps (`swap_prompts`), answered with
+    `POST /api/swap-prompts/:id/answer`; Yes writes a revision effective tomorrow.
+  - Screens: Today shows Missed, Paused and Late chips, logs missed slots late, says when a day
+    is locked, shows a pause banner with Resume, and the prompt card with Yes, Not now and
+    Never. Block detail gets Pause, Resume and a pauses list; Blocks gets Pause all.
+- Why: SPEC §5.1, §5.4, §5.5, §5.9, §5.10 and §12 M5
+- Tests: shared unit tests (`timerules.test.ts`); API tests (`timerules/timerules.test.ts`:
+  01:30 rule, missed and paused rows, late logs, lock, archived blocks, pause extensions, pause
+  all, prompts total, consecutive, Not now and Never); e2e `m5-time.spec.ts` (missed day, late
+  swap, prompt Yes, pause and resume). Acceptance 4, 5, 8 and 9 passing; the lock rules of 10
+  passing.
+- Spec deviation: none; choices the spec leaves open are DECISIONS.md #55–#61
+- Commit: see the M5 pull request
+
+### 2026-11-23 23:30 IST – M4 merged
+
+- What: M4 pull request #5 merged into `main` (merge commit `e8f4167`).
+- Why: SPEC working rule 5
+- Tests: CI green on the pull request
+- Spec deviation: none
+- Commit: e8f4167
 
 ### 2026-11-23 23:05 IST – M4 Today and logging
 
