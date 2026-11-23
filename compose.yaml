@@ -1,0 +1,5 @@
+# Lets `docker compose up -d --build` work from the repo root (SPEC §10).
+# The stack itself lives in deploy/docker-compose.yml.
+name: tracker
+include:
+  - deploy/docker-compose.yml
