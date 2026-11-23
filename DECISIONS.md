@@ -753,3 +753,67 @@ Amends #48 now that M5 is built.
 
 - `credentials`, `recovery_codes` and `sessions` are not exported: they hold passkey keys,
   code hashes and session token hashes, and the export is a file that leaves the server.
+
+### 84. Settings — 2026-11-24 IST
+
+- Each user setting is one `settings` row keyed by its name (`day_end_hour`,
+  `block_end_reminder_days`, `swap_prompts`, `purpose_tags`, `notifications`,
+  `photo_max_edge`), validated by `userSettingsSchema` in `packages/shared/src/settings.ts`. A
+  missing or invalid stored value reads as the default.
+- Ranges the spec leaves open: day end 00:00–06:00; block-end reminder 1–60 days; swap-prompt
+  threshold 1–50; up to 50 purpose tags, unique ignoring case; largest photo edge 640–4096 px
+  (default 2560, used by the phone before upload and by the server when re-encoding).
+- `PATCH /api/settings` changes only the keys sent and writes one `settings.changed` event with
+  each key's old and new value; an unchanged value writes nothing.
+- The AI cap is shown, not edited: it stays `AI_MONTHLY_CAP_GBP` on the server, next to this
+  month's spend.
+- The phone keeps the photo size and purpose tags in `localStorage` so they work offline.
+
+### 85. Web Push storage — 2026-11-24 IST
+
+- Web Push uses the `web-push` library with a VAPID key pair made on first use and kept in
+  `settings` as `push.vapid`; browser subscriptions are kept as `push.subscriptions`. No new
+  table, so no migration. The VAPID subject is `ORIGIN`.
+- Subscription endpoints and keys are capability secrets, so every `push.*` row is left out of
+  the export, and events record only the push service's host and the device count.
+- A subscription the push service answers 404 or 410 for is removed.
+- Permission is asked only from Settings, on a tap (SPEC §6; iOS requires a tap). On iPhone the
+  Settings screen explains that push needs the Home Screen app.
+
+### 86. Reminders — 2026-11-24 IST
+
+- Times in Settings (defaults): AM skincare 07:30, PM skincare 21:30, workout 18:00, meals
+  20:30, block ending 09:00; metric reminders on (each metric's own daily or weekly time). A
+  cleared time turns that reminder off.
+- The server checks every minute in the phone's last known time zone. A reminder fires once per
+  local date, at its time or up to 2 hours later (after a restart), and only when something is
+  still to log: AM/PM skincare count slots in sessions whose name or key says am/morning or
+  pm/evening/night/bedtime; workout and meals count unlogged slots in today's plan; paused
+  blocks are skipped; a metric is skipped once it has an entry today.
+- The block-end reminder is sent once per block and end date (a new end date after a pause is
+  told again), at the block-end time, when the block enters `block_end_reminder_days`.
+- Messages expire after 4 hours at the push service. Each send writes `notification.sent`.
+
+### 87. Backups and monitoring — 2026-11-24 IST
+
+- The snapshot is made inside the container with SQLite's online backup API
+  (`dist/cli/backup.js`), the same result as `sqlite3 .backup` without installing sqlite3 on
+  the host, then checked with `PRAGMA integrity_check`.
+- Encryption is rclone's `crypt` remote over any storage (object storage or the PC over
+  Tailscale). Files: `db/daily/tracker-YYYY-MM-DD.db.gz`, plus `db/weekly/tracker-YYYY-Www.db.gz`
+  on Sundays; 14 daily and 8 weekly are kept. Photos go to `photos/` with `rclone copy`, which
+  only sends new files and never deletes.
+- `scripts/restore.sh` checks a copy in the app image with no network; `--apply` replaces the
+  live file after a typed confirmation and keeps the old one. A monthly restore test runs from
+  cron.
+- `scripts/monitor.sh` pings `HEALTHCHECK_URL` every 5 minutes, or `/fail` when `/api/health`
+  fails or the disk is over 80%. The backup pings `BACKUP_HEALTHCHECK_URL` if set, else the same
+  check.
+- Host script settings (`BACKUP_REMOTE`, `BACKUP_HEALTHCHECK_URL`) live in `.env` with the rest;
+  the app ignores them.
+
+### 88. What M9 leaves to Puneet — 2026-11-24 IST
+
+- The server setup, the real-iPhone test and acceptance test 18 (unreachable outside the
+  tailnet) need Puneet's hands. `deploy/SETUP.md` gives each step with a check. They stay "not
+  started" in `PROGRESS.md` until Puneet reports the results.

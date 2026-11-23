@@ -1,7 +1,6 @@
 import {
   BLOCK_KINDS,
   BLOCK_SCHEMA_VERSION,
-  DEFAULT_PURPOSE_TAGS,
   ITEM_KIND_FOR_BLOCK,
   WEEKDAYS,
   keyFromName,
@@ -31,6 +30,7 @@ import {
   reviseBlock,
 } from '../../lib/blocks';
 import { LIBRARY_KEY, libraryTags, listLibrary } from '../../lib/library';
+import { SETTINGS_KEY, fetchSettings, purposeTags } from '../../lib/settings';
 
 // ---- form state ------------------------------------------------------------
 
@@ -541,6 +541,7 @@ function BuilderScreen({ initial, block }: { initial: BuilderForm; block?: Block
   const navigate = useNavigate();
   const qc = useQueryClient();
   const [form, setForm] = useState(initial);
+  const settingsQ = useQuery({ queryKey: SETTINGS_KEY, queryFn: fetchSettings, staleTime: 60_000 });
   const [day, setDay] = useState<Weekday>('mon');
   const [names, setNames] = useState<Record<string, string>>(() =>
     Object.fromEntries(Object.values(block?.items ?? {}).map((i) => [i.id, i.name])),
@@ -636,7 +637,7 @@ function BuilderScreen({ initial, block }: { initial: BuilderForm; block?: Block
             onChange={(e) => set('purposeTag', e.target.value)}
           />
           <datalist id="purpose-tags">
-            {DEFAULT_PURPOSE_TAGS.map((t) => (
+            {(settingsQ.data?.settings.purpose_tags ?? purposeTags()).map((t) => (
               <option key={t} value={t} />
             ))}
           </datalist>

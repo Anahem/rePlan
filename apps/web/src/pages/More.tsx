@@ -5,12 +5,11 @@ const LINKS = [
   { label: 'Metrics', to: '/more/metrics' },
   { label: 'Import', to: '/more/import' },
   { label: 'Export', to: '/more/export' },
+  { label: 'Settings', to: '/more/settings' },
   { label: 'Sign-in & devices', to: '/more/devices' },
 ];
 
-const LATER = [{ label: 'Settings', milestone: 'M9' }];
-
-/** More tab (SPEC §6). Settings comes in M9. */
+/** More tab (SPEC §6). */
 export function More() {
   return (
     <section className="py-6">
@@ -27,12 +26,6 @@ export function More() {
                 ›
               </span>
             </Link>
-          </li>
-        ))}
-        {LATER.map((item) => (
-          <li key={item.label} className="flex min-h-12 items-center justify-between px-4">
-            <span className="text-slate-400 dark:text-slate-500">{item.label}</span>
-            <span className="text-xs text-slate-400 dark:text-slate-500">{item.milestone}</span>
           </li>
         ))}
       </ul>

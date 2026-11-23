@@ -2,7 +2,6 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import {
-  PHOTO_MAX_EDGE,
   THUMB_EDGE,
   addPhotosBodySchema,
   dateInPostRange,
@@ -22,6 +21,7 @@ import { ApiError, parseBody } from '../errors.js';
 import { writeEvent } from '../events.js';
 import type { ActionContext } from '../library/service.js';
 import { todayFor } from '../blocks/service.js';
+import { getSetting } from '../settings.js';
 
 export type PostRow = typeof journalPosts.$inferSelect;
 export type PhotoRow = typeof photos.$inferSelect;
@@ -251,14 +251,15 @@ export async function uploadPhoto(
 ): Promise<Photo> {
   const row = requirePhoto(db, id);
   if (row.uploadStatus === 'uploaded') return toPhoto(row);
+  const maxEdge = getSetting(db, 'photo_max_edge');
   let full: { data: Buffer; info: sharp.OutputInfo };
   let thumb: Buffer;
   try {
     full = await sharp(data, { failOn: 'error' })
       .rotate()
       .resize({
-        width: PHOTO_MAX_EDGE,
-        height: PHOTO_MAX_EDGE,
+        width: maxEdge,
+        height: maxEdge,
         fit: 'inside',
         withoutEnlargement: true,
       })

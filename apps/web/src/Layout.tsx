@@ -3,12 +3,17 @@ import { useEffect } from 'react';
 import { NavLink, Outlet } from 'react-router';
 import { startUploads } from './lib/journal';
 import { startSync } from './lib/offline';
+import { fetchSettings } from './lib/settings';
 import { useOnline } from './lib/useOnline';
 
 export function Layout() {
   const online = useOnline();
   // Sends queued writes now, when the device comes online, and every 30 s (SPEC §5.11).
   useEffect(() => startSync(), []);
+  // Keeps the photo size and purpose tags at hand for offline use.
+  useEffect(() => {
+    fetchSettings().catch(() => undefined);
+  }, []);
   // Photos upload in the background with backoff (SPEC §8 step 3).
   useEffect(() => startUploads(), []);
   return (

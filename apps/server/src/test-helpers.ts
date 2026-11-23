@@ -4,6 +4,7 @@ import path from 'node:path';
 import { newId } from '@replan/shared';
 import type { FastifyInstance, LightMyRequestResponse } from 'fastify';
 import { buildApp } from './app.js';
+import type { PushSender } from './push/service.js';
 import type { ReplanAi } from './replan/ai.js';
 import { SESSION_COOKIE } from './auth/index.js';
 import { randomToken, sha256 } from './auth/tokens.js';
@@ -36,7 +37,7 @@ export interface TestApp {
 /** An app on an in-memory database with a signed-in session (auth is tested separately). */
 export async function signedInApp(
   start = new Date('2026-11-23T10:00:00Z'),
-  opts: { replanAi?: ReplanAi | null; env?: Record<string, string> } = {},
+  opts: { replanAi?: ReplanAi | null; env?: Record<string, string>; pushSender?: PushSender } = {},
 ): Promise<TestApp> {
   let now = start;
   const db = openDb(':memory:');
@@ -48,6 +49,7 @@ export async function signedInApp(
     db,
     now: () => now,
     replanAi: opts.replanAi ?? null,
+    pushSender: opts.pushSender,
   });
   const token = randomToken();
   db.insert(sessions)

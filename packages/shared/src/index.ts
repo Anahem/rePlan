@@ -13,3 +13,4 @@ export * from './journal.js';
 export * from './metrics.js';
 export * from './replan.js';
 export * from './analysis.js';
+export * from './settings.js';

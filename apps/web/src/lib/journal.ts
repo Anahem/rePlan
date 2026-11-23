@@ -1,5 +1,4 @@
 import {
-  PHOTO_MAX_EDGE,
   TZ_HEADER,
   newId,
   timelineResponseSchema,
@@ -12,6 +11,7 @@ import {
 import { useSyncExternalStore } from 'react';
 import { api, deviceTimeZone } from './api';
 import { enqueue, localDb, onSynced, type UploadEntry } from './offline';
+import { photoMaxEdge } from './settings';
 
 export const TIMELINE_KEY = ['timeline'] as const;
 
@@ -55,7 +55,7 @@ interface ExifData {
 
 /**
  * Reads the metadata of the original file first, then converts it to a JPEG of at
- * most 2560 px on the long edge. Only rounded coordinates ever reach the server.
+ * most the Settings photo size (default 2560 px) on the long edge. Only rounded coordinates ever reach the server.
  */
 export async function preparePhoto(file: File): Promise<PreparedPhoto> {
   let exif: ExifData | null = null;
@@ -67,7 +67,7 @@ export async function preparePhoto(file: File): Promise<PreparedPhoto> {
     // No readable metadata: the photo still goes up, without it.
   }
   const bitmap = await createImageBitmap(file, { imageOrientation: 'from-image' });
-  const scale = Math.min(1, PHOTO_MAX_EDGE / Math.max(bitmap.width, bitmap.height));
+  const scale = Math.min(1, photoMaxEdge() / Math.max(bitmap.width, bitmap.height));
   const w = Math.round(bitmap.width * scale);
   const h = Math.round(bitmap.height * scale);
   const canvas = document.createElement('canvas');
