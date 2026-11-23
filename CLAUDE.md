@@ -1,0 +1,76 @@
+# CLAUDE.md – repo guide
+
+Personal tracker PWA (workouts, skincare, diet, metrics). Single user. **`SPEC.md` is the source
+of truth.** Never change a spec decision without Puneet's approval.
+
+## Start of every session
+
+1. Read `SPEC.md`, `PROGRESS.md` and `DECISIONS.md` before changing anything.
+2. Follow the working rules in SPEC.md ("Working rules for Claude Code"). In short:
+   - every commit that changes code, config, schema or docs adds a `PROGRESS.md` change-log
+     entry **in the same commit**;
+   - update **Current status**, milestone and acceptance-test tables when they change;
+   - never rewrite or delete past entries; corrections are new entries;
+   - record choices the spec doesn't make as numbered entries in `DECISIONS.md`;
+   - questions go under **Questions for Puneet**; ask before hard-to-undo choices;
+   - commit messages start with the milestone (`M1: passkey sign-in`);
+   - dates are ISO with time zone (`2026-12-02 14:30 IST`);
+   - never commit secrets or `.env` contents.
+
+## Layout
+
+| Path              | What                                                                |
+| ----------------- | ------------------------------------------------------------------- |
+| `apps/web`        | React + Vite PWA (Tailwind, React Router, TanStack Query)           |
+| `apps/server`     | Fastify API; serves the built PWA; SQLite via Drizzle               |
+| `packages/shared` | zod schemas, types and pure logic (scheduling, prefill, matching …) |
+| `scripts`         | seed, backup and restore scripts (later milestones)                 |
+| `deploy`          | `Dockerfile`, `docker-compose.yml`, `SETUP.md` (M9)                 |
+
+Pure rules (SPEC §5) go in `packages/shared` as unit-tested functions. Web and server import
+`@replan/shared`; in dev, tests and Vite it resolves to the TypeScript source through the
+`source` export condition, and in production Node it uses the compiled `dist`.
+
+## Commands (repo root)
+
+| Command                     | Does                                                             |
+| --------------------------- | ---------------------------------------------------------------- |
+| `pnpm install`              | Install (Node ≥ 22.12, pnpm via `corepack enable`)               |
+| `pnpm dev`                  | Vite on :5173 (proxies `/api`) + API on 127.0.0.1:8080           |
+| `pnpm build`                | Build shared, web and server                                     |
+| `pnpm start`                | Run the built server (serves `apps/web/dist`)                    |
+| `pnpm lint` / `pnpm format` | ESLint / Prettier                                                |
+| `pnpm typecheck`            | `tsc --noEmit` in every package                                  |
+| `pnpm test`                 | Vitest for all packages                                          |
+| `pnpm test:e2e`             | Build, then Playwright (iPhone 15 viewport, Chromium)            |
+| `pnpm check`                | lint + format check + typecheck + unit tests                     |
+| `pnpm db:generate`          | Generate a Drizzle migration from `apps/server/src/db/schema.ts` |
+
+Playwright is pinned to the version whose Chromium is preinstalled in Claude Code cloud
+sessions. Elsewhere run `pnpm --filter @replan/web exec playwright install chromium` once.
+
+## Database and migrations
+
+- SQLite file `$DATA_DIR/tracker.db`, WAL mode, foreign keys on.
+- Schema in `apps/server/src/db/schema.ts`. After changing it run `pnpm db:generate -- --name
+<what>` and commit the SQL and `drizzle/meta` files. Never edit an applied migration.
+- Migrations run automatically when the server starts (`openDb`).
+
+## Configuration
+
+Server environment variables are listed in `.env.example` and validated in
+`apps/server/src/config.ts`. `HOST` defaults to `127.0.0.1`; the Docker image sets `0.0.0.0`
+and compose publishes the port on the host's loopback only.
+
+## Deploy (details in `deploy/SETUP.md`, written in M9)
+
+```sh
+cd /srv/tracker
+cp .env.example .env               # fill in; never commit
+mkdir -p data && sudo chown 1000:1000 data   # container runs as uid 1000
+docker compose up -d --build       # root compose.yaml includes deploy/docker-compose.yml
+```
+
+Updates: `git pull && docker compose up -d --build`. Log every deployment in `PROGRESS.md`.
+HTTPS is published on the tailnet with
+`tailscale serve --bg --https=443 http://127.0.0.1:8080` (never Funnel).

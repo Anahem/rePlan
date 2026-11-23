@@ -1,0 +1,23 @@
+# Production stack. Run from the repo root (compose.yaml includes this file):
+#   docker compose up -d --build
+name: tracker
+services:
+  app:
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile
+      args:
+        GIT_COMMIT: ${GIT_COMMIT:-}
+    image: tracker:latest
+    restart: unless-stopped
+    env_file: ../.env
+    environment:
+      # Inside the container the server listens on all interfaces; the port is
+      # published on the host's loopback only, for `tailscale serve` (SPEC §10).
+      HOST: 0.0.0.0
+      PORT: '8080'
+      DATA_DIR: /data
+    ports:
+      - '127.0.0.1:${PORT:-8080}:8080'
+    volumes:
+      - ../data:/data
