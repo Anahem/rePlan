@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 
-test('placeholder screen loads with the tab bar and a healthy server', async ({ page }) => {
+test('Today loads with the tab bar and a healthy server', async ({ page, request }) => {
   const cspErrors: string[] = [];
   page.on('console', (msg) => {
     if (msg.type() === 'error' && /Content Security Policy/i.test(msg.text()))
@@ -9,7 +9,7 @@ test('placeholder screen loads with the tab bar and a healthy server', async ({ 
 
   await page.goto('/');
   await expect(page.getByRole('heading', { name: 'Today' })).toBeVisible();
-  await expect(page.getByTestId('server-status')).toHaveText(/Server OK/);
+  expect((await request.get('/api/health')).ok()).toBe(true);
 
   await page.getByRole('link', { name: 'Blocks' }).click();
   await expect(page).toHaveURL(/\/blocks$/);

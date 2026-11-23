@@ -2,13 +2,13 @@
 
 ## Current status
 
-- Milestone: M3 – Blocks (done, in pull request; merge to finish)
-- Last updated: 2026-11-23 22:20 IST
-- Done this session: recorded that M2 merged; built M3: block definition schema, builder, block
-  detail with revisions, activate, queue, edit, re-run, archive and auto-archive, JSON export,
-  block import with name matching and preview, and library CSV import. Acceptance tests 1, 2
-  and 3 pass. Unit, API and end-to-end tests pass.
-- Next step: merge the M3 pull request; then M4 – Today and logging
+- Milestone: M4 – Today and logging (done, in pull request; merge to finish)
+- Last updated: 2026-11-23 23:05 IST
+- Done this session: recorded that M3 merged; built M4: day plans, Today screen, log sheets for
+  workout, skincare and diet, sets-only and set types, prefill, swaps, skip on purpose, extra
+  sessions, edits and removal as versions, and the offline outbox with sync. Acceptance tests 6
+  and 15 pass; the counting rules for 7 pass (charts come in M8).
+- Next step: merge the M4 pull request; then M5 – Time rules
 - Blockers: none
 
 ## Questions for Puneet
@@ -22,8 +22,8 @@
 | M0  | Scaffold            | done           | 2026-11-23 |
 | M1  | Auth                | done           | 2026-11-23 |
 | M2  | Data and library    | done           | 2026-11-23 |
-| M3  | Blocks              | done (PR open) | 2026-11-23 |
-| M4  | Today and logging   | not started    |            |
+| M3  | Blocks              | done           | 2026-11-23 |
+| M4  | Today and logging   | done (PR open) | 2026-11-23 |
 | M5  | Time rules          | not started    |            |
 | M6  | Journal and metrics | not started    |            |
 | M7  | Replan              | not started    |            |
@@ -32,26 +32,26 @@
 
 ## Acceptance tests
 
-| #   | Test                                                                                          | Status      |
-| --- | --------------------------------------------------------------------------------------------- | ----------- |
-| 1   | Import rejects dosage fields with field path                                                  | passing     |
-| 2   | Import name matching suggests, saves alias, re-import matches                                 | passing     |
-| 3   | Second active workout block refused unless archived or queued                                 | passing     |
-| 4   | Log at 01:30 with day_end_hour 3 belongs to previous date                                     | not started |
-| 5   | Unlogged slot becomes missed; inside pause becomes paused, excluded from adherence            | not started |
-| 6   | Prefill amber from other block, blank if never logged, nothing saved until confirmed          | not started |
-| 7   | Sets-only counts in weekly sets but not volume/PRs; warm-ups in neither                       | not started |
-| 8   | Three total workout swaps trigger prompt; Yes creates revision effective tomorrow             | not started |
-| 9   | Three consecutive skincare swaps trigger prompt; original resets count                        | not started |
-| 10  | Replan unreachable locks nothing; after 202 late logs refused, corrections flagged after_lock | not started |
-| 11  | Invalid mocked AI changes dropped and recorded in validation_errors                           | not started |
-| 12  | Rejecting a proposal changes nothing; accepting writes linked day plans                       | not started |
-| 13  | Uploaded photo stripped of metadata; coordinates rounded to 2 dp                              | not started |
-| 14  | Journal post on archived block accepted inside range, refused outside                         | not started |
-| 15  | Offline logging syncs once online with no duplicates                                          | not started |
-| 16  | Export ZIP opens in Excel, correct dates, one row per set in sets.csv                         | not started |
-| 17  | Replan refuses once monthly cost cap reached                                                  | not started |
-| 18  | App unreachable from outside the tailnet                                                      | not started |
+| #   | Test                                                                                          | Status                |
+| --- | --------------------------------------------------------------------------------------------- | --------------------- |
+| 1   | Import rejects dosage fields with field path                                                  | passing               |
+| 2   | Import name matching suggests, saves alias, re-import matches                                 | passing               |
+| 3   | Second active workout block refused unless archived or queued                                 | passing               |
+| 4   | Log at 01:30 with day_end_hour 3 belongs to previous date                                     | not started           |
+| 5   | Unlogged slot becomes missed; inside pause becomes paused, excluded from adherence            | not started           |
+| 6   | Prefill amber from other block, blank if never logged, nothing saved until confirmed          | passing               |
+| 7   | Sets-only counts in weekly sets but not volume/PRs; warm-ups in neither                       | rules pass; charts M8 |
+| 8   | Three total workout swaps trigger prompt; Yes creates revision effective tomorrow             | not started           |
+| 9   | Three consecutive skincare swaps trigger prompt; original resets count                        | not started           |
+| 10  | Replan unreachable locks nothing; after 202 late logs refused, corrections flagged after_lock | not started           |
+| 11  | Invalid mocked AI changes dropped and recorded in validation_errors                           | not started           |
+| 12  | Rejecting a proposal changes nothing; accepting writes linked day plans                       | not started           |
+| 13  | Uploaded photo stripped of metadata; coordinates rounded to 2 dp                              | not started           |
+| 14  | Journal post on archived block accepted inside range, refused outside                         | not started           |
+| 15  | Offline logging syncs once online with no duplicates                                          | passing               |
+| 16  | Export ZIP opens in Excel, correct dates, one row per set in sets.csv                         | not started           |
+| 17  | Replan refuses once monthly cost cap reached                                                  | not started           |
+| 18  | App unreachable from outside the tailnet                                                      | not started           |
 
 ## Known issues
 
@@ -64,6 +64,41 @@
 | ---- | ------ | ------- | ---------- | ------ |
 
 ## Change log (newest first)
+
+### 2026-11-23 23:05 IST – M4 Today and logging
+
+- What:
+  - Shared (`packages/shared/src/logging.ts`): log payload schema with set types, payload checks
+    per log type and detail level, day plan generation, current-version rule, prefill, swap
+    ranking, workout counting (sets, volume, PR sets), API shapes.
+  - API: `GET /api/today` (plans, current logs, items, prefill, staples, block-end banner),
+    `POST /api/logs` (create or new version, idempotent by client ULID), `POST
+/api/logs/:id/delete` (deleted version), `GET /api/swaps`. Events `log.created`,
+    `log.edited`, `log.deleted`, `swap.logged`. Day plans kept 14 days ahead and replaced for
+    future dates when a revision changes.
+  - Screens: Today with a card per kind, slots with Done, Swap, Skip on purpose and Log, status
+    chips, date picker for past days, sync status, block-end banner; log sheets (workout sets
+    with prefill placeholders, Same as last, + Set, Sets only, notes; skincare notes; diet text
+    with staple quick-picks); swap picker with equipment chips and Show all; extra sessions;
+    Fill session; edit and remove.
+  - Offline: Dexie outbox and read cache (`apps/web/src/lib/offline.ts`); writes sync in order
+    when online.
+- Why: SPEC §5.3–5.8, §5.11, §6 and §12 M4
+- Tests: shared unit tests (plans, payloads, versions, prefill, counts, swaps); API tests
+  (`logs.test.ts`); outbox tests with fake IndexedDB; e2e `m4-today.spec.ts` (prefill amber
+  and nothing saved on cancel, Same as last, swap with blank prefill, extra diet session, log
+  offline, reload offline, sync once). Acceptance 6 and 15 passing; 7's counting rules
+  passing.
+- Spec deviation: none; choices the spec leaves open are DECISIONS.md #47–#54
+- Commit: see the M4 pull request
+
+### 2026-11-23 22:46 IST – M3 merged
+
+- What: M3 pull request #4 merged into `main` (merge commit `57f24f5`).
+- Why: SPEC working rule 5
+- Tests: CI green on the pull request
+- Spec deviation: none
+- Commit: 57f24f5
 
 ### 2026-11-23 22:20 IST – M3 blocks
 

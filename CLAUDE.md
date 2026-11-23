@@ -112,6 +112,20 @@ sessions. Elsewhere run `pnpm --filter @replan/web exec playwright install chrom
   `m3-blocks.spec.ts` is named to run after `library.spec.ts`, which counts library items in
   the shared database.
 
+## Today and logging (M4)
+
+- Pure rules in `packages/shared/src/logging.ts`: payload schema and checks, `planForDate`,
+  `currentLogs` (latest unsuperseded version per slot), `prefillFor`, `rankAlternatives`,
+  `workoutCounts`.
+- Server: `apps/server/src/logs/service.ts` (`todayView`, `ensurePlans`, `createLog`,
+  `deleteLog`, `swapOptions`, `prefillMany`), routes in `logs/routes.ts`. Logs are never
+  updated: an edit or a removal is a new version (`supersedes_id`, `deleted`).
+- Web: every write goes through the Dexie outbox (`apps/web/src/lib/offline.ts`, `saveLog` in
+  `lib/today.ts`) and shows on Today before it syncs. `startSync()` runs in `Layout`. Web unit
+  tests get IndexedDB from `fake-indexeddb`.
+- E2E specs share one database and run in file-name order; `m4-today.spec.ts` archives active
+  blocks before building its own.
+
 ## Configuration
 
 Server environment variables are listed in `.env.example` and validated in
