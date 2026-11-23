@@ -61,4 +61,19 @@ describe('loadConfig', () => {
       }),
     ).toThrow(/SETUP_TOKEN/);
   });
+
+  it('refuses the mock AI in production', () => {
+    expect(() =>
+      loadConfig({
+        NODE_ENV: 'production',
+        ORIGIN: 'https://tracker.x.ts.net',
+        SESSION_SECRET: 'a'.repeat(64),
+        AI_MOCK: '1',
+      }),
+    ).toThrow(/AI_MOCK/);
+  });
+
+  it('needs both price overrides or neither', () => {
+    expect(() => loadConfig({ AI_PRICE_INPUT_GBP_PER_MTOK: '1' })).toThrow(/AI_PRICE/);
+  });
 });

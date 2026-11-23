@@ -571,3 +571,120 @@ Amends #48 now that M5 is built.
 
 - Outbox entries carry a `kind` (`log`, `post` or `metric`); entries saved before M6 have none
   and count as logs. Dexie schema version 2 adds the `uploads` table.
+
+### 69. Replan pending changes — 2026-11-24 IST
+
+- Counted per active block since that block's last **completed** Replan (a failed one doesn't
+  reset the count). Before the first one, everything since the block started counts.
+- One item per log, by its current version and `logged_at`: swapped, missed, skipped on
+  purpose, late-logged, extra session; a diet meal with text and no estimate counts as a meal
+  to estimate. Plus `block.paused` and `block.resumed` events, and revisions with reason `edit`
+  or `default_change` (building, importing or re-running a block is not a change).
+- A Replan includes the active blocks with at least one pending change; only those are locked
+  and get a proposal. With none, the server answers 409 `nothing_pending`.
+
+### 70. Sending, running and retrying — 2026-11-24 IST
+
+- Order of checks: the cost cap first (SPEC §7 step 2), then whether an AI is configured (503
+  `ai_unavailable`), then whether a request is still running (409 `replan_running`: one at a
+  time). None of them locks anything.
+- The request row is written as `received` with the 202; the AI call runs after the response
+  is sent. `sending` is never stored: the client's "sending" state is the request in flight.
+- `lock_through` never moves back: an existing later lock is kept.
+- The AI is called once more when its reply isn't the expected JSON shape, and also when it
+  declines or is cut off (`refusal`, `max_tokens`). Other errors (network, API) fail at once;
+  the SDK already retries those twice. Tokens from every attempt count toward the cost.
+- `POST /api/replan/:id/retry` runs a failed request again with the same lock, after the same
+  checks. The payload is rebuilt from the current data.
+
+### 71. Replan revisions and day plans — 2026-11-24 IST
+
+- Accepting a proposal that changes at least one day plan writes one revision (reason
+  `replan`, effective today, the latest definition copied unchanged, new column
+  `block_revisions.replan_proposal_id`, migration `0004_replan_revision`). The new day plans
+  point to that revision and to the proposal. Accepting only estimates, or nothing, writes no
+  revision.
+- Replan revisions never generate plans: plan generation uses the latest non-`replan`
+  revision in force.
+- Replan day plans stay as they are until a later revision (an edit or a default change)
+  replaces the definition; then future dates, and today while unlogged, regenerate from it
+  and the Replan change on those dates is gone.
+- Moves mark the moved session or slot with `moved_from` (the old date); Today shows "Moved
+  from …".
+
+### 72. Validating and applying changes — 2026-11-24 IST
+
+- Besides SPEC §7: the session and slot must exist on that date's plan; a move's target date
+  must be today or later, inside the block, outside any pause, and must not already have that
+  session (or slot); swaps need a slot and a different item than planned; guidance changes
+  need a slot. Item names match names and aliases after `normalizeName`.
+- Two changes on the same date and session (or slot): the later one is dropped as a conflict,
+  so any subset can be applied on its own.
+- "Today's changes touch only unlogged slots" uses logs made before the request was sent. A
+  slot logged after it was sent shows the change **flagged** (worked out when the proposal is
+  read, so it also covers logs that sync while the review screen is open).
+- **Accept** applies every change that isn't flagged. **Accept selected** applies the ticked
+  ones, flagged included, with any edits (a different allowed item for a swap, a different date
+  for a move, checked like the original). Status: `accepted`, or `edited` when some changes
+  were left out or edited.
+- When deciding, each change is checked again: a date that has passed, a slot logged today
+  before sending, a block no longer active, or a plan that no longer fits skips that change;
+  the rest still apply. `decision` stores the action, the applied, skipped (with reasons),
+  unticked and edited changes, and the revision.
+- Validation errors from estimates for meals that weren't listed go on the diet block's
+  proposal; reply blocks that weren't in the request go on the first proposal.
+
+### 73. No amounts in AI guidance — 2026-11-24 IST
+
+- SPEC §1 keeps dosage out of blocks. Besides dosage keys anywhere in a change, a guidance
+  change whose text has an amount ("200 g", "500 kcal", "3x10", "2 sets") is dropped.
+
+### 74. Model, price table and the API call — 2026-11-24 IST
+
+- Default model `claude-sonnet-5-5` (SPEC §2 asks for a current Sonnet); `AI_MODEL` overrides
+  it.
+- The call uses the Messages API with a structured output (`output_config.format` from the
+  zod schema in `packages/shared/src/replan.ts`), streamed so a long reply can't time out,
+  `max_tokens` 16,000. Photos go as base64 JPEG image blocks before the JSON text.
+- No server-side fallback model: a refusal is treated like an unreadable reply (retried once,
+  then failed), which keeps the cost table simple.
+- Price table in `apps/server/src/config.ts`, in GBP per million tokens: the USD list prices
+  at 0.80 GBP per USD (Sonnet 5.5 £1.60 in / £8.00 out). `AI_PRICE_INPUT_GBP_PER_MTOK` and
+  `AI_PRICE_OUTPUT_GBP_PER_MTOK` override it; a model not in the table is priced like the
+  dearest entry, so the cap errs on the safe side.
+- The cap is per calendar month in the time zone of the request, from the summed `cost_gbp`
+  of every request, failed ones included. "Reached" means spent ≥ cap, so a cap of 0 turns
+  Replan off.
+
+### 75. Stand-in AI for development and e2e — 2026-11-24 IST
+
+- `AI_MOCK=1` (refused in production) replaces the AI with a scripted one: it swaps the first
+  upcoming slot that has another allowed item and rates every listed meal "partly",
+  400–600 kcal. The Playwright server runs with it. Unit tests inject their own replies
+  through `AppDeps.replanAi`.
+
+### 76. Older undecided proposals — 2026-11-24 IST
+
+- Sending a new Replan closes proposals still pending from earlier requests: status
+  `rejected`, decision `{ action: 'superseded', by_request_id }`, with a `proposal.decided`
+  event. Their changes were worked out from plans the new request replaces.
+
+### 77. Diet estimates — 2026-11-24 IST
+
+- Estimates are stored in the proposal as changes of type `estimate` (one per meal log), so
+  they can be ticked like the rest; they are shown as rating chips and kcal ranges.
+- Accepting one adds a version of the meal log with `value_source = ai_estimate` and
+  `ai_estimate`, keeping the meal's `logged_at` (it stays on its time on the timeline). The
+  event is `log.edited` with `source: 'ai_estimate'`. If the meal was edited after the request,
+  the estimate is flagged and skipped.
+- A later correction of the meal is a manual version without the estimate; it then counts as a
+  meal to estimate again.
+
+### 78. Replan payload — 2026-11-24 IST
+
+- Day plans from today to today + 14 (inside the block); today's slots carry their log status.
+  Actuals cover today − 14 to today. Alternatives are listed per `session/slot` key, up to 30,
+  by name.
+- Meal photos: uploaded, not archived, from the diet block's posts dated in the pending window
+  (or the last 14 days), newest 6, re-encoded to at most 1024 px JPEG (no metadata). The stored
+  `request_payload` keeps the photo IDs, not the images.

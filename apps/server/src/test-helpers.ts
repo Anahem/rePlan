@@ -4,6 +4,7 @@ import path from 'node:path';
 import { newId } from '@replan/shared';
 import type { FastifyInstance, LightMyRequestResponse } from 'fastify';
 import { buildApp } from './app.js';
+import type { ReplanAi } from './replan/ai.js';
 import { SESSION_COOKIE } from './auth/index.js';
 import { randomToken, sha256 } from './auth/tokens.js';
 import { loadConfig } from './config.js';
@@ -33,15 +34,19 @@ export interface TestApp {
 }
 
 /** An app on an in-memory database with a signed-in session (auth is tested separately). */
-export async function signedInApp(start = new Date('2026-11-23T10:00:00Z')): Promise<TestApp> {
+export async function signedInApp(
+  start = new Date('2026-11-23T10:00:00Z'),
+  opts: { replanAi?: ReplanAi | null; env?: Record<string, string> } = {},
+): Promise<TestApp> {
   let now = start;
   const db = openDb(':memory:');
   const photoDir = fs.mkdtempSync(path.join(os.tmpdir(), 'replan-test-photos-'));
   const app = await buildApp({
     photoDir,
-    config: loadConfig({ LOG_LEVEL: 'silent', SETUP_TOKEN: 'x' }),
+    config: loadConfig({ LOG_LEVEL: 'silent', SETUP_TOKEN: 'x', ...opts.env }),
     db,
     now: () => now,
+    replanAi: opts.replanAi ?? null,
   });
   const token = randomToken();
   db.insert(sessions)

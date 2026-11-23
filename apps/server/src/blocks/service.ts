@@ -289,6 +289,7 @@ export function insertRevision(
   reason: RevisionReason,
   effectiveFrom: string,
   ctx: ActionContext,
+  replanProposalId: string | null = null,
 ): RevisionRow {
   const row: RevisionRow = {
     id: newId(),
@@ -297,6 +298,7 @@ export function insertRevision(
     effectiveFrom,
     reason,
     definition: def as unknown as Record<string, unknown>,
+    replanProposalId,
     createdAt: ctx.now.toISOString(),
   };
   db.insert(blockRevisions).values(row).run();
