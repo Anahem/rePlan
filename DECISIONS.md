@@ -505,3 +505,69 @@ Amends #48 now that M5 is built.
 
 - `paused`, `prompts`, `lockThrough`, `pause` and `pauses` default when missing, so a Today
   response cached offline before M5 still opens.
+
+### 62. Journal posts — 2026-11-24 IST
+
+- A post's block must have started. Its date runs from the block's start to its end date, or to
+  today while it has none or the end is still ahead. Drafts (and queued blocks) take no posts;
+  dates outside get 409 `outside_block`.
+- Posts are never removed. Text can be edited, in place, with the old text in the
+  `journal.edited` event (SPEC §8). Text can be cleared only while the post has a photo.
+- Posts are created through the outbox with the client's ULID, so they work offline and are
+  saved once. Text is up to 5,000 characters; a post holds up to 20 photos per request.
+
+### 63. Photo upload — 2026-11-24 IST
+
+- The post carries each photo's metadata (ID, taken time, coordinates, camera, lens, original
+  size), and creates photo rows with `upload_status = pending`. The phone then sends each file
+  with `PUT /api/photos/:id` as a raw JPEG body (20 MB at most).
+- The phone already rounds coordinates to 2 dp before sending; the server rounds again.
+- The upload queue (Dexie `uploads`) waits until the post has left the outbox, then sends one
+  photo at a time: on start, when online, after a sync and every 15 s. Failures wait 5 s, 10 s,
+  20 s … up to 30 minutes. A 400, 413 or 415 marks the photo refused.
+- The server turns photos upright from their EXIF orientation, then re-encodes at quality 85
+  (at most 2560 px), which drops all metadata; thumbnails are 400 px at quality 80. Files go
+  under `DATA_DIR/photos/YYYY/MM/<id>.jpg` and `<id>.thumb.jpg` by upload month. Sending the
+  same photo again is a no-op.
+- Photos are served with `Cache-Control: private` so only this browser caches them.
+- The 2560 px limit is a constant until Settings arrive in M9.
+
+### 64. Photo archive — 2026-11-24 IST
+
+- New column `photos.archived_at` (SPEC §8 says photos can be archived; the table had no
+  field for it). Archived photos stay on disk and in the database, and drop out of posts and the
+  timeline. There is no un-archive screen yet.
+
+### 65. Timeline — 2026-11-24 IST
+
+- `GET /api/timeline` returns 14 days per page (`days`, up to 60), newest first, with
+  `nextBefore` for the next page until the first date anything happened.
+- It shows current log versions except the `missed` and `paused` rows; those are on Today's
+  plan-vs-actual view, which "Plan vs actual" opens for the day.
+- Block events shown: started, paused, resumed, archived and plan changed.
+- Metric entries appear on their local date (day-end hour applied). A kind or block filter hides
+  them, as metrics are outside blocks. "Posts only" and "Photos only" show only posts.
+- Posts still in the outbox show at the top as "not synced"; photos still uploading show the
+  local image with an "Uploading" badge.
+
+### 66. Diet photo button — 2026-11-24 IST
+
+- On the diet log sheet, Photo creates a journal post on the same block and date with the
+  photos and no text, at once. It doesn't wait for the log to be saved.
+
+### 67. Metrics — 2026-11-24 IST
+
+- Names are unique among non-archived metrics, after `normalizeName`. The kind can't change
+  after creation; name, unit, scale bounds and reminder can.
+- Scales take whole numbers between min and max; numbers take any finite value (a comma works
+  as the decimal mark on entry); text takes up to 2,000 characters.
+- Archived metrics take no new entries but keep their history; corrections still work.
+- An edited entry keeps the original `logged_at`, so it stays on its day.
+- Reminders are stored (`none`, `daily` at a time, or `weekly` on a day at a time);
+  notifications come in M9.
+- Entries go through the outbox. Definitions need a connection.
+
+### 68. Outbox kinds — 2026-11-24 IST
+
+- Outbox entries carry a `kind` (`log`, `post` or `metric`); entries saved before M6 have none
+  and count as logs. Dexie schema version 2 adds the `uploads` table.

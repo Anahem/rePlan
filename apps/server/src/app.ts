@@ -12,6 +12,8 @@ import type { Db } from './db/index.js';
 import { ApiError } from './errors.js';
 import { registerBlockRoutes } from './blocks/routes.js';
 import { registerLogRoutes } from './logs/routes.js';
+import { registerJournalRoutes } from './journal/routes.js';
+import { photoDirFor } from './journal/service.js';
 import { registerLibraryRoutes } from './library/routes.js';
 import { VERSION } from './version.js';
 
@@ -22,6 +24,8 @@ export interface AppDeps {
   webauthn?: WebAuthnLib;
   rateLimits?: RateLimits;
   now?: () => Date;
+  /** Where photo files go; default `DATA_DIR/photos`. */
+  photoDir?: string;
 }
 
 /** apps/web/dist, resolved from src/ or dist/. */
@@ -83,6 +87,7 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
   registerLibraryRoutes(app, { config, db, now });
   registerBlockRoutes(app, { config, db, now });
   registerLogRoutes(app, { config, db, now });
+  registerJournalRoutes(app, { config, db, now, photoDir: deps.photoDir ?? photoDirFor(config) });
 
   app.get('/api/health', { config: { auth: 'public' } }, async (): Promise<HealthResponse> => {
     db.$client.prepare('SELECT 1').get();

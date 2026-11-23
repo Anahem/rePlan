@@ -15,7 +15,7 @@ import {
   EXTRA_SESSION_KEY,
 } from '@replan/shared';
 import { api, deviceTimeZone } from './api';
-import { cachedGet, enqueue, type OutboxEntry } from './offline';
+import { cachedGet, enqueue, isLogEntry, type OutboxEntry } from './offline';
 
 export const TODAY_KEY = ['today'] as const;
 
@@ -145,6 +145,7 @@ export function mergeLogs(
   date: string,
 ): { logs: SlotLog[]; pending: Set<string> } {
   const local = outbox
+    .filter(isLogEntry)
     .map((e) => e.preview)
     .filter((p) => p.blockId === blockId && p.date === date);
   const logs = currentLogs([...serverLogs, ...local]);

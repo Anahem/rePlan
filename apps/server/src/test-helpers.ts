@@ -1,3 +1,6 @@
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import { newId } from '@replan/shared';
 import type { FastifyInstance, LightMyRequestResponse } from 'fastify';
 import { buildApp } from './app.js';
@@ -10,12 +13,21 @@ import { sessions } from './db/schema.js';
 export interface TestApp {
   app: FastifyInstance;
   db: Db;
+  /** Temporary folder for photo files. */
+  photoDir: string;
   /** Moves the clock used by the app. */
   setNow: (d: Date) => void;
   call: (
     method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE',
     url: string,
     body?: unknown,
+  ) => Promise<LightMyRequestResponse>;
+  /** A request with a raw body, such as a photo upload. */
+  send: (
+    method: 'PUT' | 'POST',
+    url: string,
+    body: Buffer,
+    contentType: string,
   ) => Promise<LightMyRequestResponse>;
   close: () => Promise<void>;
 }
@@ -24,7 +36,9 @@ export interface TestApp {
 export async function signedInApp(start = new Date('2026-11-23T10:00:00Z')): Promise<TestApp> {
   let now = start;
   const db = openDb(':memory:');
+  const photoDir = fs.mkdtempSync(path.join(os.tmpdir(), 'replan-test-photos-'));
   const app = await buildApp({
+    photoDir,
     config: loadConfig({ LOG_LEVEL: 'silent', SETUP_TOKEN: 'x' }),
     db,
     now: () => now,
@@ -44,6 +58,7 @@ export async function signedInApp(start = new Date('2026-11-23T10:00:00Z')): Pro
   return {
     app,
     db,
+    photoDir,
     setNow: (d) => {
       now = d;
     },
@@ -54,9 +69,17 @@ export async function signedInApp(start = new Date('2026-11-23T10:00:00Z')): Pro
         payload: body as object | undefined,
         headers: { cookie, 'x-timezone': 'Europe/London' },
       }),
+    send: (method, url, body, contentType) =>
+      app.inject({
+        method,
+        url,
+        payload: body,
+        headers: { cookie, 'x-timezone': 'Europe/London', 'content-type': contentType },
+      }),
     close: async () => {
       await app.close();
       db.$client.close();
+      fs.rmSync(photoDir, { recursive: true, force: true });
     },
   };
 }
