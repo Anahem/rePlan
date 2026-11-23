@@ -29,7 +29,7 @@ setup('first run: setup token, passkey, recovery codes', async ({ page }) => {
   await proceed.click();
 
   await expect(page.getByRole('heading', { name: 'Today' })).toBeVisible();
-  await expect(page.getByTestId('server-status')).toHaveText(/Server OK/);
+  await expect(page.getByTestId('sync-status')).toBeVisible();
 
   const [credential] = await getCredentials(authenticator);
   expect(credential?.isResidentCredential).toBe(true);

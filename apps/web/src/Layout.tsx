@@ -1,9 +1,13 @@
 import { TABS } from '@replan/shared';
+import { useEffect } from 'react';
 import { NavLink, Outlet } from 'react-router';
+import { startSync } from './lib/offline';
 import { useOnline } from './lib/useOnline';
 
 export function Layout() {
   const online = useOnline();
+  // Sends queued writes now, when the device comes online, and every 30 s (SPEC §5.11).
+  useEffect(() => startSync(), []);
   return (
     <div className="flex h-full flex-col">
       <main className="pt-safe flex-1 overflow-y-auto px-4 pb-4">

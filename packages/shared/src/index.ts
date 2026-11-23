@@ -7,3 +7,4 @@ export * from './seed.js';
 export * from './block.js';
 export * from './matching.js';
 export * from './csv.js';
+export * from './logging.js';

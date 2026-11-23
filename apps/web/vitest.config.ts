@@ -8,5 +8,7 @@ export default defineProject({
     name: 'web',
     environment: 'jsdom',
     include: ['src/**/*.test.{ts,tsx}'],
+    // Dexie (offline outbox) needs IndexedDB, which jsdom lacks.
+    setupFiles: ['fake-indexeddb/auto'],
   },
 });

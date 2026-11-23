@@ -23,6 +23,22 @@ function stubServer(state: AuthState) {
   const fetchMock = vi.fn(async (input: RequestInfo | URL, _init?: RequestInit) => {
     const url = String(input);
     if (url === '/api/auth/state') return Response.json(state);
+    if (url === '/api/today') {
+      return Response.json({
+        date: '2026-11-23',
+        today: '2026-11-23',
+        endingSoon: [],
+        kinds: ['workout', 'skincare', 'diet'].map((kind) => ({
+          kind,
+          block: null,
+          plan: null,
+          logs: [],
+          items: {},
+          prefill: {},
+          staples: [],
+        })),
+      });
+    }
     if (url === '/api/health') {
       return Response.json({
         status: 'ok',
@@ -44,14 +60,14 @@ describe('App shell', () => {
     localStorage.clear();
   });
 
-  it('shows the five tabs and the Today placeholder when signed in', async () => {
+  it('shows the five tabs and Today when signed in', async () => {
     const fetchMock = stubServer(SIGNED_IN);
     renderAt('/');
     const nav = await screen.findByRole('navigation', { name: 'Main' });
     const labels = Array.from(nav.querySelectorAll('a')).map((a) => a.textContent);
     expect(labels).toEqual(['Today', 'Timeline', 'Blocks', 'Analysis', 'More']);
     expect(screen.getByRole('heading', { name: 'Today' })).toBeTruthy();
-    expect(await screen.findByText('Server OK · v0.0.0')).toBeTruthy();
+    expect(await screen.findAllByText('No active plan')).toHaveLength(3);
     // Every request carries the device time zone.
     const init = fetchMock.mock.calls[0]![1]!;
     expect(Object.keys(init.headers as Record<string, string>)).toContain('x-timezone');

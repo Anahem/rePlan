@@ -368,3 +368,78 @@ event, since it changes nothing.
 Until Settings exists (M9), `day_end_hour` is 3 and `block_end_reminder_days` is 7 when the
 `settings` table has no row (`apps/server/src/settings.ts`). The block screens read today's
 date on the server with this rule.
+
+### 47. Day plans are made when needed — 2026-11-23 IST
+
+Day plans (SPEC §5.3) for each active block are created or brought up to date whenever Today is
+read, up to today + 14 days or the block's end. Until M5 adds the nightly job, nothing else makes
+them. When the revision in force changes, plans for future dates are replaced. Today's plan is
+replaced only while nothing is logged on it, so slots already logged keep their plan. An old plan
+is never deleted: it gets `superseded_by_id`. Opening a past date that has no plan makes one from
+the revision in force on that date. Generated plans write no event, since they only follow from
+revisions, and revisions already have events.
+
+### 48. Who can log what, until M5 — 2026-11-23 IST
+
+- New logs go on the active block, for a date inside its range and not in the future. Archived
+  blocks accept corrections (new versions of existing logs) only (SPEC §5.5).
+- The date picker on Today opens any past date. Until M5, a log for a past date keeps the status
+  the user chose (`done`, `swapped` or `skipped_intentional`). M5 adds `missed`, `late_logged`
+  and the lock.
+- Logging a different item than planned as `done` is refused; it has to be a swap.
+- A workout log needs an exercise. Sets need the fields for the exercise's log type: weight and
+  reps, reps (added weight optional), seconds, or metres (seconds optional).
+
+### 49. One-tap Done and Fill session — 2026-11-23 IST
+
+For skincare and diet, Done logs the slot as planned. For a workout slot, Done logs last time's
+sets when there are any (the tap is the confirmation SPEC §5.6 asks for), and otherwise opens the
+log sheet. Fill session asks first, then logs every unlogged slot in the session that has earlier
+values. Slots with no earlier values are left for the user.
+
+### 50. Versions, edits and deletes — 2026-11-23 IST
+
+Editing a log adds a version with `supersedes_id` and writes `log.edited`. Removing one adds a
+deleted version and writes `log.deleted` (an event type beyond the spec's list). The current log
+of a slot is the latest `logged_at` among versions nobody superseded (SPEC §5.11). A swap also
+writes `swap.logged`. Extra-session entries are separate logs (`session_key` `extra`, no slot
+key), one chain each.
+
+### 51. Prefill details — 2026-11-23 IST
+
+Prefill leaves out the same block's logs on the date being logged, so editing today's log shows
+the time before, not itself. Sets come from the latest full-detail log of the item in any block.
+If the latest log was sets-only, its set count is shown too. Today's response carries prefill for
+every planned exercise, so the log sheet works offline. The swap list carries prefill for its
+options.
+
+### 52. Workout counting rules for analysis — 2026-11-23 IST
+
+`workoutCounts` in `packages/shared/src/logging.ts` is what M8 builds on (acceptance test 7):
+
+- weekly sets count working, drop and superset sets, plus the set count of sets-only logs;
+- volume is kg × reps over the same sets of full-detail logs, with reps doubled for `per_side`
+  exercises;
+- PR candidates are those same sets;
+- warm-ups count in none of them.
+
+### 53. Swaps and extra sessions — 2026-11-23 IST
+
+- The swap list (SPEC §5.8) needs a connection. Offline, the sheet says so.
+- It shows up to 100 items, with equipment chips built from the options.
+- A skincare swap is logged as soon as the product is picked. Workout and diet swaps open the log
+  sheet.
+- Extra sessions take a name, with suggestions per kind. A workout extra needs an exercise and
+  its sets, skincare can name a product, and diet takes free text with staple quick-picks.
+- The diet photo button arrives with the journal in M6.
+
+### 54. Offline store — 2026-11-23 IST
+
+- Dexie database `replan` has an `outbox` table, holding each write with its ULID and a preview of
+  the saved log, and a `cache` table, holding the last Today response per date.
+- Writes are sent in order: on start, when the device comes online, every 30 seconds, and right
+  after queuing.
+- A write the server refuses (4xx) stays in the outbox, marked with the reason, and Today shows
+  it with Dismiss. Other failures leave it queued for the next try.
+- Library search and swap lists aren't cached. The block-end banner on Today uses
+  `block_end_reminder_days`; the push notification comes in M9.
