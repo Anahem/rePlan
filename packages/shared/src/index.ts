@@ -12,3 +12,4 @@ export * from './timerules.js';
 export * from './journal.js';
 export * from './metrics.js';
 export * from './replan.js';
+export * from './analysis.js';

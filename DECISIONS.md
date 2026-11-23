@@ -688,3 +688,68 @@ Amends #48 now that M5 is built.
 - Meal photos: uploaded, not archived, from the diet block's posts dated in the pending window
   (or the last 14 days), newest 6, re-encoded to at most 1024 px JPEG (no metadata). The stored
   `request_payload` keeps the photo IDs, not the images.
+
+### 79. Analysis range and filters — 2026-11-24 IST
+
+- Default range: the 12 weeks (84 days) up to today. Weeks start on Monday.
+- One request (`GET /api/analysis`) returns every view for the filters; exercise history
+  (`/api/analysis/exercises/:id`, all blocks, all time) and block comparison
+  (`/api/analysis/compare?block_ids=…`, each block over its own dates up to today) have their
+  own endpoints.
+- The block and purpose-tag filters apply to everything except metrics, which are outside
+  blocks; the date range applies to everything. Drafts never show.
+- Paused periods show as shaded weeks on bar charts and shaded date ranges on line charts.
+
+### 80. What the views count — 2026-11-24 IST
+
+- Adherence counts planned slots (extra sessions aren't planned). Today's slots count once
+  they are logged; unlogged ones count as missed once the day closes.
+- Weekly sets and volume count every primary muscle of the exercise in full (a leg press with
+  quads and glutes adds to both). An exercise with no primary muscles counts as "other".
+- PRs use full-detail `working` sets only, as SPEC §9 says, so drop and superset sets set
+  no PRs (they still count for volume). Ties on weight go to more reps.
+- Exercise history shows the heaviest non-warm-up set per logged session; sets-only sessions
+  appear in the table without a weight.
+- Swap rate per block: swapped slots over logged slots (done, swapped, late; skips left
+  out). Prompt answers count by when they were answered; unanswered prompts as "waiting".
+- Skincare streaks: consecutive days on which every slot of the session was done, swapped or
+  logged late; paused days and days without rows are skipped, not breaks. "New products" are
+  items first used in the range, through a swap, and never used in a skincare block before.
+- Diet: ratings come from accepted Replan estimates; meals without one count as "no
+  estimate". The kcal band is the sum of each day's meal ranges. A staple counts on a day when
+  its name appears in a meal's text (quick-picks add the name) out of the days with any meal.
+- Metrics: numbers get a trailing 7-day average over calendar days; scales show as dots on
+  their own min–max axis; text metrics aren't charted.
+- Replan: changes are counted per kind as accepted, edited (accepted with an edit) or rejected
+  (rejected proposals, superseded ones and unticked changes); pending ones are left out of the
+  shares. Cost per month uses the UTC month of `sent_at`.
+
+### 81. Charts — 2026-11-24 IST
+
+- Plain SVG charts in `apps/web/src/components/charts.tsx`, no chart library: a single-series
+  bar chart and a line chart, each with a tap/hover tooltip and one y-axis. Colours follow the
+  dataviz reference palette (blue first series, orange second) with light and dark steps. Two
+  series always get a legend. Views with several things to compare (muscles, exercises) pick
+  one at a time instead of stacking colours; the rest are tables.
+
+### 82. Export format — 2026-11-24 IST
+
+- `POST /api/exports` builds the ZIP on the server and keeps it under `DATA_DIR/exports/`;
+  `GET /api/exports/:id` hands it over once and deletes it. Exports nobody downloads are removed
+  after a day. Each one writes `export.created` (with the file name, size and photo count).
+- CSVs: UTF-8 with BOM, CRLF, a header row with the database column names, RFC 4180 quoting.
+  Timestamps stay UTC ISO strings next to each row's `tz`; dates are `YYYY-MM-DD`. Booleans
+  are 0/1 as stored. JSON columns stay JSON text, except `slot_logs`, whose payload and AI
+  estimate are also flattened into columns (`set_count`, `sets`, `text`, `notes`, `ai_*`).
+- `slot_logs`, `metric_entries` and `day_plans` come as latest versions plus `_history`
+  files; every other table in full. `sets.csv` has one row per set of the latest workout logs
+  (done, swapped, late); a sets-only log gives one blank row per counted set.
+- `blocks/*.json` is each block's latest revision in the import format; a re-used file name
+  gets the end of the block ID.
+- "Include photos" adds the stored (already stripped) JPEGs under `photos/`, uncompressed.
+- A `README.txt` describes the files.
+
+### 83. Export leaves out auth tables — 2026-11-24 IST
+
+- `credentials`, `recovery_codes` and `sessions` are not exported: they hold passkey keys,
+  code hashes and session token hashes, and the export is a file that leaves the server.

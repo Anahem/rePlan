@@ -103,3 +103,28 @@ export const csvPreviewSchema = z.object({
   rows: z.array(csvPreviewRowSchema),
 });
 export type CsvPreview = z.infer<typeof csvPreviewSchema>;
+
+/** A CSV cell: text as is, numbers and booleans as text, objects as JSON, null as empty. */
+export function csvCell(v: unknown): string {
+  if (v === null || v === undefined) return '';
+  const s =
+    typeof v === 'string'
+      ? v
+      : typeof v === 'number' || typeof v === 'boolean' || typeof v === 'bigint'
+        ? String(v)
+        : JSON.stringify(v);
+  return /[",\r\n]|^\s|\s$/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+}
+
+/**
+ * CSV for Excel and Alteryx (SPEC §9): UTF-8 with a BOM, one header row, CRLF
+ * line ends, RFC 4180 quoting.
+ */
+export function toCsv(
+  columns: readonly string[],
+  rows: readonly Record<string, unknown>[],
+): string {
+  const lines = [columns.map(csvCell).join(',')];
+  for (const r of rows) lines.push(columns.map((c) => csvCell(r[c])).join(','));
+  return `\uFEFF${lines.join('\r\n')}\r\n`;
+}

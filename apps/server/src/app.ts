@@ -10,7 +10,9 @@ import type { WebAuthnLib } from './auth/webauthn.js';
 import type { Config } from './config.js';
 import type { Db } from './db/index.js';
 import { ApiError } from './errors.js';
+import { registerAnalysisRoutes } from './analysis/routes.js';
 import { registerBlockRoutes } from './blocks/routes.js';
+import { exportDirFor } from './export/service.js';
 import { registerLogRoutes } from './logs/routes.js';
 import { registerJournalRoutes } from './journal/routes.js';
 import { photoDirFor } from './journal/service.js';
@@ -28,6 +30,8 @@ export interface AppDeps {
   now?: () => Date;
   /** Where photo files go; default `DATA_DIR/photos`. */
   photoDir?: string;
+  /** Where finished exports wait for download; default `DATA_DIR/exports`. */
+  exportDir?: string;
   /** The Replan AI; default Anthropic when `ANTHROPIC_API_KEY` is set. Null disables it. */
   replanAi?: ReplanAi | null;
 }
@@ -93,6 +97,13 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
   registerLogRoutes(app, { config, db, now });
   const photoDir = deps.photoDir ?? photoDirFor(config);
   registerJournalRoutes(app, { config, db, now, photoDir });
+  registerAnalysisRoutes(app, {
+    config,
+    db,
+    now,
+    photoDir,
+    exportDir: deps.exportDir ?? exportDirFor(config),
+  });
   registerReplanRoutes(app, {
     config,
     db,

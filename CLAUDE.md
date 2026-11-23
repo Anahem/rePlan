@@ -175,6 +175,21 @@ sessions. Elsewhere run `pnpm --filter @replan/web exec playwright install chrom
   (`/replan/:id`). E2E `m7-replan.spec.ts` runs after `m6-journal.spec.ts` and uses its
   skincare block; the e2e server sets `AI_MOCK=1`.
 
+## Analysis and export (M8)
+
+- Pure view functions in `packages/shared/src/analysis.ts` (all over `ALog`, the current log
+  versions); `toCsv` in `csv.ts`.
+- Server: `apps/server/src/analysis/service.ts` (`analysis`, `exerciseHistoryView`,
+  `compareBlocks`) and `routes.ts`, which also registers the export routes;
+  `apps/server/src/export/service.ts` builds the ZIP with `fflate` into `AppDeps.exportDir`
+  (default `DATA_DIR/exports`; tests use a folder inside `t.photoDir`). Exports are read once
+  and deleted. Auth tables are never exported (DECISIONS.md #83).
+- Web: `pages/analysis/Analysis.tsx` (filters and view picker in the URL query),
+  `pages/analysis/Views.tsx`, charts in `components/charts.tsx` (colours from CSS variables
+  `--series-1`, `--series-2`, `--chart-band` in `index.css`), `pages/ExportPage.tsx`, API calls
+  in `lib/analysis.ts`.
+- E2E `m8-analysis.spec.ts` runs after the M4–M7 specs and reads what they logged.
+
 ## Configuration
 
 Server environment variables are listed in `.env.example` and validated in
