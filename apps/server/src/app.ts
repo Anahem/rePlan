@@ -10,6 +10,7 @@ import type { WebAuthnLib } from './auth/webauthn.js';
 import type { Config } from './config.js';
 import type { Db } from './db/index.js';
 import { ApiError } from './errors.js';
+import { registerLibraryRoutes } from './library/routes.js';
 import { VERSION } from './version.js';
 
 export interface AppDeps {
@@ -57,7 +58,11 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
   });
 
   app.setErrorHandler((err, req, reply) => {
-    if (err instanceof ApiError) return reply.code(err.statusCode).send({ error: err.code });
+    if (err instanceof ApiError) {
+      return reply
+        .code(err.statusCode)
+        .send(err.issues ? { error: err.code, issues: err.issues } : { error: err.code });
+    }
     const status = (err as { statusCode?: number }).statusCode ?? 500;
     if (status >= 500) req.log.error({ err }, 'request failed');
     return reply.send(err);
@@ -71,6 +76,8 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
     rateLimits: deps.rateLimits ?? DEFAULT_RATE_LIMITS,
     now: deps.now,
   });
+
+  registerLibraryRoutes(app, { config, db, now: deps.now ?? (() => new Date()) });
 
   app.get('/api/health', { config: { auth: 'public' } }, async (): Promise<HealthResponse> => {
     db.$client.prepare('SELECT 1').get();

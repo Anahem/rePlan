@@ -5,6 +5,7 @@ export class ApiError extends Error {
   constructor(
     readonly status: number,
     readonly code: string,
+    readonly issues: { path: string; message: string }[] = [],
   ) {
     super(code);
     this.name = 'ApiError';
@@ -35,13 +36,15 @@ export async function api<T>(
   });
   if (!res.ok) {
     let code = 'http_error';
+    let issues: { path: string; message: string }[] = [];
     try {
-      const data = (await res.json()) as { error?: unknown };
+      const data = (await res.json()) as { error?: unknown; issues?: unknown };
       if (typeof data.error === 'string') code = data.error;
+      if (Array.isArray(data.issues)) issues = data.issues as typeof issues;
     } catch {
       // not JSON
     }
-    throw new ApiError(res.status, code);
+    throw new ApiError(res.status, code, issues);
   }
   return (await res.json()) as T;
 }

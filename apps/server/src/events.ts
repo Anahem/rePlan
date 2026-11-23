@@ -1,4 +1,5 @@
-import { newId } from '@replan/shared';
+import { TZ_HEADER, isValidTimeZone, newId } from '@replan/shared';
+import type { FastifyRequest } from 'fastify';
 import type { Db } from './db/index.js';
 import { events } from './db/schema.js';
 
@@ -24,4 +25,10 @@ export function writeEvent(db: Pick<Db, 'insert'>, e: EventInput): void {
       payload: e.payload ?? {},
     })
     .run();
+}
+
+/** The device time zone sent by the PWA (`X-Timezone`), or `fallback` if missing or invalid. */
+export function requestTz(req: FastifyRequest, fallback: string): string {
+  const tz = req.headers[TZ_HEADER];
+  return typeof tz === 'string' && isValidTimeZone(tz) ? tz : fallback;
 }

@@ -17,10 +17,11 @@ pnpm install
 pnpm dev                 # PWA on http://localhost:5173, API on http://127.0.0.1:8080
 pnpm check               # lint, format check, type-check, unit tests
 pnpm test:e2e            # build, then Playwright on an iPhone viewport
+pnpm seed:exercises      # load the ~870 seed exercises into the dev database
 ```
 
 ## Credits
 
-The exercise library will be seeded from
+The exercise library is seeded from
 [free-exercise-db](https://github.com/yuhonas/free-exercise-db) by yuhonas (public domain,
-Unlicense).
+Unlicense), at a pinned commit (`pnpm seed:exercises`).
