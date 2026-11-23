@@ -52,14 +52,34 @@ sessions. Elsewhere run `pnpm --filter @replan/web exec playwright install chrom
 ## Database and migrations
 
 - SQLite file `$DATA_DIR/tracker.db`, WAL mode, foreign keys on.
-- Schema in `apps/server/src/db/schema.ts`. After changing it run `pnpm db:generate -- --name
-<what>` and commit the SQL and `drizzle/meta` files. Never edit an applied migration.
+- Schema in `apps/server/src/db/schema.ts`. After changing it run `pnpm db:generate --name <what>`
+  (no `--` before the flag) and commit the SQL and `drizzle/meta` files. Never edit an applied
+  migration.
 - Migrations run automatically when the server starts (`openDb`).
+
+## Auth (M1, SPEC §10)
+
+- Code: `apps/server/src/auth/` (routes, guard, sessions), shared shapes and pure helpers in
+  `packages/shared/src/auth.ts`, screens in `apps/web/src/pages/auth/` and `pages/Devices.tsx`.
+- **Every `/api` route needs a session by default.** Mark a route public with
+  `{ config: { auth: 'public' } }`, or `auth: 'recovery'` if a recovery-code session may call it.
+  Unknown `/api` paths return 404. Writes with a foreign `Origin` header get 403.
+- First run: with no passkey, the server logs a one-time setup token at warn level on every start
+  (`docker compose logs app | grep "setup token"`). Open `$ORIGIN/setup`, enter it, create the
+  passkey, save the 10 recovery codes.
+- WebAuthn needs a host name, not an IP: in dev open `http://localhost:5173`, not `127.0.0.1`.
+  `pnpm start` on its own serves `:8080`, so set `ORIGIN=http://localhost:8080` for that.
+- Unit tests fake the WebAuthn verifiers (`AppDeps.webauthn`); e2e tests use Chromium's virtual
+  authenticator. The `setup` Playwright project registers the passkey and saves it, the session
+  and the codes in `apps/web/e2e/.auth/` (git-ignored) for the other tests.
+- Events: `writeEvent()` in `apps/server/src/events.ts` appends to `events` (SPEC §3).
 
 ## Configuration
 
 Server environment variables are listed in `.env.example` and validated in
-`apps/server/src/config.ts`. `HOST` defaults to `127.0.0.1`; the Docker image sets `0.0.0.0`
+`apps/server/src/config.ts`. Production refuses to start without `ORIGIN` and a `SESSION_SECRET`
+of at least 32 characters; `RP_ID` defaults to the hostname of `ORIGIN`. `SETUP_TOKEN` (fixed
+setup token) is for development and tests only and is refused in production. `HOST` defaults to `127.0.0.1`; the Docker image sets `0.0.0.0`
 and compose publishes the port on the host's loopback only.
 
 ## Deploy (details in `deploy/SETUP.md`, written in M9)
