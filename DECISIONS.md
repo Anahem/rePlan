@@ -277,3 +277,94 @@ the image.
 Amends #21: `GET /api/auth/state` now allows 300 requests a minute (ten times the other auth
 routes). The PWA reads it on every page load, and at 30 a minute quick reloads showed "Cannot
 reach the server". It reveals nothing beyond whether you are signed in.
+
+### 36. Stored definitions hold library IDs; files hold names — 2026-11-23 IST
+
+SPEC §4 says the stored definition uses library IDs and import/export use names. A stored slot
+`default` is the ID of a library item of the block's item kind (workout → exercise, skincare →
+product, diet → staple). The server refuses an ID that doesn't exist or is of the wrong kind,
+and replaces the ID of a merged item with the item it was merged into. Export swaps IDs for
+current item names. The builder and the API both validate with the same zod schema
+(`blockDefinitionSchema` in `packages/shared/src/block.ts`).
+
+### 37. Block definition details the spec leaves open — 2026-11-23 IST
+
+- Dosage fields (weight, reps, sets, set_count, amount, grams, kcal, protein, carbs, fat,
+  macros, RPE, tempo and similar; the list is `DOSAGE_KEYS`) are looked for anywhere in the file before the
+  schema check, so the error names the field path even inside an otherwise valid slot
+  (acceptance test 1). Any other unknown field is reported as "Unknown field: x" with its path.
+- Session and slot keys: lowercase letters, digits, `_` and `-`, at most 40 characters. The
+  builder makes them from the name (`keyFromName`) and keeps them on edits, so logs that point
+  at a slot key stay valid.
+- Tags are normalised (lowercase, spaces to `-`) rather than refused.
+- A weekly schedule needs at least one session; a daily one too.
+- Limits: 10 sessions a day, 40 slots a session (at least one), 10 tags a slot, 30 rules.
+- `duration.weeks` is 1–104. A block of n weeks ends on start + 7n − 1 days.
+
+### 38. Activation start date — 2026-11-23 IST
+
+The start date is chosen at activation (SPEC §4) and defaults to today's local date (day-end
+rule applied). It may be up to 14 days in the past, so a block started a few days ago can be
+entered late, and any day in the future. One active block per kind (acceptance test 3): a
+second activation gets 409 with the active block's name, and the screen offers Queue instead.
+
+### 39. Queue — 2026-11-23 IST
+
+At most one draft can be queued after an active block of the same kind. It starts the day after
+the active block's end date. If the active block is archived early, or is open-ended and gets
+archived, the queued block starts the next day. The switch happens when blocks are next read
+or written (`runTransitions`); M5's nightly job will call the same function. A queued block can
+be taken out of the queue. Events: `block.queued`, `block.unqueued`, and `block.activated` with
+`queued_after`.
+
+### 40. Archive and auto-archive — 2026-11-23 IST
+
+An active block is archived automatically the day after its end date (`block.archived` with
+`auto: true`). Archiving an active block early sets its end date to today. Archiving a block
+whose start date is still in the future clears its dates, since it never ran. Archiving a draft
+is allowed. Archived blocks can't be edited (409); re-run them instead.
+
+### 41. Revisions and edits — 2026-11-23 IST
+
+Drafts and active blocks can be edited; each save adds a revision with reason `edit`, effective
+from today. A save that changes nothing adds no revision. The kind can't change. Editing an
+active block's duration recomputes its end date from the original start date. The block's name
+follows the latest revision. Event: `block.revised` with the new version.
+
+### 42. Re-run — 2026-11-23 IST
+
+Re-run (SPEC §6) is offered for active and archived blocks, not drafts. It copies the original
+(v1) or latest revision into a new draft with reason `rerun`, the same name, and
+`origin_block_id` pointing back. Event `block.rerun` on the new block.
+
+### 43. Import details — 2026-11-23 IST
+
+- Matching (SPEC §4) uses Jaro-Winkler similarity on normalised names and aliases, threshold
+  0.8, best 3 suggestions. Archived items are matched too (with a warning); merged items are
+  not, since their names live on as aliases of the target.
+- "Create new" asks for tags and, for exercises, log type and per side. The kind is not asked:
+  it follows from the block's kind.
+- Mapping a name saves the file's spelling (trimmed) as an alias of the chosen item, so the next
+  import matches it.
+- Imports over 256 KB are refused. Preview, reject and confirm are stored in `imports` with
+  `import.previewed`, `import.rejected` (also for invalid files) and `import.completed`.
+- Confirming the same import twice returns the first result.
+
+### 44. Library CSV import — 2026-11-23 IST
+
+The CSV import (SPEC §4 columns) previews every row as new, already in the library, or error.
+Confirm creates the new rows (source `import`) and skips the others; it never updates existing
+items. Lists use `;`, `per_side` accepts true/false, yes/no, y/n or 1/0, an empty `log_type` means
+`weight_reps`.
+
+### 45. Export events and file name — 2026-11-23 IST
+
+A block export downloads `<block-name>-v<version>.json` with the block's current name. The
+`export.created` event is kept for the M8 data export; downloading one block's JSON writes no
+event, since it changes nothing.
+
+### 46. Settings defaults in code — 2026-11-23 IST
+
+Until Settings exists (M9), `day_end_hour` is 3 and `block_end_reminder_days` is 7 when the
+`settings` table has no row (`apps/server/src/settings.ts`). The block screens read today's
+date on the server with this rule.

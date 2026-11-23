@@ -10,6 +10,7 @@ import type { WebAuthnLib } from './auth/webauthn.js';
 import type { Config } from './config.js';
 import type { Db } from './db/index.js';
 import { ApiError } from './errors.js';
+import { registerBlockRoutes } from './blocks/routes.js';
 import { registerLibraryRoutes } from './library/routes.js';
 import { VERSION } from './version.js';
 
@@ -77,7 +78,9 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
     now: deps.now,
   });
 
-  registerLibraryRoutes(app, { config, db, now: deps.now ?? (() => new Date()) });
+  const now = deps.now ?? (() => new Date());
+  registerLibraryRoutes(app, { config, db, now });
+  registerBlockRoutes(app, { config, db, now });
 
   app.get('/api/health', { config: { auth: 'public' } }, async (): Promise<HealthResponse> => {
     db.$client.prepare('SELECT 1').get();

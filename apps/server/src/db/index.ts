@@ -8,6 +8,12 @@ import * as schema from './schema.js';
 
 export type Db = BetterSQLite3Database<typeof schema> & { $client: Database.Database };
 
+/** A database transaction (nested `.transaction()` calls become savepoints). */
+export type Tx = Parameters<Parameters<Db['transaction']>[0]>[0];
+
+/** The database or an open transaction: service functions accept either. */
+export type Conn = Db | Tx;
+
 /** apps/server/drizzle, both from src/ (dev, tests) and dist/ (production). */
 export const MIGRATIONS_DIR = fileURLToPath(new URL('../../drizzle', import.meta.url));
 

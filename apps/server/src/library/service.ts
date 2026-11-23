@@ -18,7 +18,7 @@ import {
 } from '@replan/shared';
 import { and, eq, isNotNull, isNull, sql } from 'drizzle-orm';
 import { z } from 'zod';
-import type { Db } from '../db/index.js';
+import type { Conn, Db } from '../db/index.js';
 import { libraryItems } from '../db/schema.js';
 import { ApiError, zodIssues } from '../errors.js';
 import { writeEvent } from '../events.js';
@@ -160,7 +160,7 @@ export function tagCounts(db: Pick<Db, 'select'>, kind?: LibraryKind): LibraryTa
  * a create returns the existing item unchanged.
  */
 export function createItem(
-  db: Db,
+  db: Conn,
   body: LibraryCreateBody & { source?: LibraryRow['source'] },
   ctx: ActionContext,
 ): { item: LibraryRow; created: boolean } {
@@ -208,7 +208,7 @@ const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
 
 /** Edits name, aliases, tags or data. On seeded items, edited fields are protected from the seed. */
 export function updateItem(
-  db: Db,
+  db: Conn,
   id: string,
   body: LibraryUpdateBody,
   ctx: ActionContext,
@@ -275,7 +275,12 @@ export function updateItem(
 }
 
 /** Archives (hides from pickers, keeps history) or restores an item. Idempotent. */
-export function setArchived(db: Db, id: string, archived: boolean, ctx: ActionContext): LibraryRow {
+export function setArchived(
+  db: Conn,
+  id: string,
+  archived: boolean,
+  ctx: ActionContext,
+): LibraryRow {
   const current = requireItem(db, id);
   if (current.mergedIntoId) throw new ApiError(409, 'merged');
   if ((current.archivedAt !== null) === archived) return current;
@@ -304,7 +309,7 @@ export function setArchived(db: Db, id: string, archived: boolean, ctx: ActionCo
  * the target, so anything referring to it resolves to the target.
  */
 export function mergeItems(
-  db: Db,
+  db: Conn,
   sourceId: string,
   targetId: string,
   ctx: ActionContext,
@@ -362,7 +367,7 @@ export interface SeedResult {
  * event with the counts (DECISIONS.md #32).
  */
 export function seedExercises(
-  db: Db,
+  db: Conn,
   exercises: readonly MappedExercise[],
   ctx: ActionContext & { sourceRef: string },
 ): SeedResult {

@@ -2,14 +2,13 @@
 
 ## Current status
 
-- Milestone: M2 – Data and library (done, in pull request; merge to finish)
-- Last updated: 2026-11-23 20:15 IST
-- Done this session: recorded that M1 merged; built M2: every SPEC §3 table, events on every
-  library action, library API and screens (search, filter by kind and tag, create, edit,
-  archive, restore, merge), and the exercise seed from free-exercise-db at a pinned commit
-  (876 exercises). Unit, API and end-to-end tests pass.
-- Next step: merge the M2 pull request; run the seed on the server after deployment (M9); then
-  M3 – Blocks
+- Milestone: M3 – Blocks (done, in pull request; merge to finish)
+- Last updated: 2026-11-23 22:20 IST
+- Done this session: recorded that M2 merged; built M3: block definition schema, builder, block
+  detail with revisions, activate, queue, edit, re-run, archive and auto-archive, JSON export,
+  block import with name matching and preview, and library CSV import. Acceptance tests 1, 2
+  and 3 pass. Unit, API and end-to-end tests pass.
+- Next step: merge the M3 pull request; then M4 – Today and logging
 - Blockers: none
 
 ## Questions for Puneet
@@ -22,8 +21,8 @@
 | --- | ------------------- | -------------- | ---------- |
 | M0  | Scaffold            | done           | 2026-11-23 |
 | M1  | Auth                | done           | 2026-11-23 |
-| M2  | Data and library    | done (PR open) | 2026-11-23 |
-| M3  | Blocks              | not started    |            |
+| M2  | Data and library    | done           | 2026-11-23 |
+| M3  | Blocks              | done (PR open) | 2026-11-23 |
 | M4  | Today and logging   | not started    |            |
 | M5  | Time rules          | not started    |            |
 | M6  | Journal and metrics | not started    |            |
@@ -35,9 +34,9 @@
 
 | #   | Test                                                                                          | Status      |
 | --- | --------------------------------------------------------------------------------------------- | ----------- |
-| 1   | Import rejects dosage fields with field path                                                  | not started |
-| 2   | Import name matching suggests, saves alias, re-import matches                                 | not started |
-| 3   | Second active workout block refused unless archived or queued                                 | not started |
+| 1   | Import rejects dosage fields with field path                                                  | passing     |
+| 2   | Import name matching suggests, saves alias, re-import matches                                 | passing     |
+| 3   | Second active workout block refused unless archived or queued                                 | passing     |
 | 4   | Log at 01:30 with day_end_hour 3 belongs to previous date                                     | not started |
 | 5   | Unlogged slot becomes missed; inside pause becomes paused, excluded from adherence            | not started |
 | 6   | Prefill amber from other block, blank if never logged, nothing saved until confirmed          | not started |
@@ -65,6 +64,41 @@
 | ---- | ------ | ------- | ---------- | ------ |
 
 ## Change log (newest first)
+
+### 2026-11-23 22:20 IST – M3 blocks
+
+- What:
+  - Shared (`packages/shared`): block definition zod schema with dosage-field scan and JSON
+    paths in errors (`block.ts`), Jaro-Winkler name matching (`matching.ts`), CSV parser and
+    library CSV row schema (`csv.ts`), local-date and end-date helpers.
+  - API: `/api/blocks` list, create (idempotent client ULID), detail by revision, edit (new
+    revision), activate with start date, queue and unqueue, archive, re-run (original or
+    latest), JSON export with names. One active block per kind; queued block starts the day
+    after the active one ends; active blocks past their end date archive automatically.
+  - Imports: `/api/imports/blocks` preview (errors, warnings, unmatched names with up to 3
+    suggestions), confirm with map (saves alias) or create fixes, reject;
+    `/api/imports/library` CSV preview and confirm. Every attempt stored in `imports` with
+    events.
+  - Screens: Blocks tab (by kind: active, queued, drafts, archived), block detail (definition
+    by day, revision picker, actions), builder (weekly or daily, day tabs, sessions and slots
+    with reorder, tag chips with autocomplete, default item filtered by tags with Show all,
+    guidance, rules), More → Import (block JSON and library CSV).
+  - `test-helpers.ts` for signed-in API tests; library service accepts a transaction.
+- Why: SPEC §4, §5.2, §6 and §12 M3
+- Tests: shared unit tests for schema, matching, dates and CSV; API tests for lifecycle,
+  import, export round-trip and CSV; e2e `m3-blocks.spec.ts` (build, activate, second refused,
+  queue, edit, export, archive, re-run, import with dosage error and misspelt name). Acceptance
+  tests 1, 2 and 3 passing.
+- Spec deviation: none; choices the spec leaves open are DECISIONS.md #36–#46
+- Commit: see the M3 pull request
+
+### 2026-11-23 21:58 IST – M2 merged
+
+- What: M2 pull request #3 merged into `main` (merge commit `cca6e61`).
+- Why: SPEC working rule 5
+- Tests: CI green on the pull request
+- Spec deviation: none
+- Commit: cca6e61
 
 ### 2026-11-23 20:15 IST – M2 data and library
 

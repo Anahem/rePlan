@@ -4,3 +4,6 @@ export * from './health.js';
 export * from './ids.js';
 export * from './library.js';
 export * from './seed.js';
+export * from './block.js';
+export * from './matching.js';
+export * from './csv.js';
