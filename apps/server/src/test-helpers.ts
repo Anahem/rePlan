@@ -43,6 +43,7 @@ export async function signedInApp(
   const photoDir = fs.mkdtempSync(path.join(os.tmpdir(), 'replan-test-photos-'));
   const app = await buildApp({
     photoDir,
+    exportDir: path.join(photoDir, '.exports'),
     config: loadConfig({ LOG_LEVEL: 'silent', SETUP_TOKEN: 'x', ...opts.env }),
     db,
     now: () => now,

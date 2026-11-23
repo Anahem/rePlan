@@ -2,15 +2,14 @@
 
 ## Current status
 
-- Milestone: M7 – Replan (done, in pull request; merge to finish)
-- Last updated: 2026-11-24 01:44 IST
-- Done this session: recorded that M6 merged; built M7: the pending-change count, the Replan
-  request with the lock on receipt, the AI call behind an interface (Anthropic with a
-  structured output; a mock for tests and e2e), validation of proposed changes, the review
-  screen with accept, accept selected (with edits) and reject, applying decisions (Replan day
-  plans and revision, diet estimates as new log versions), cost tracking and the monthly cap.
-  Acceptance tests 10, 11, 12 and 17 pass.
-- Next step: merge the M7 pull request; then M8 – Analysis and export
+- Milestone: M8 – Analysis and export (done, in pull request; merge to finish)
+- Last updated: 2026-11-24 02:02 IST
+- Done this session: recorded that M7 merged; built M8: every SPEC §9 view (adherence, weekly
+  sets per muscle, volume, PRs, exercise history, swaps, skincare, diet, metrics, block
+  comparison, Replan) with date, block and purpose-tag filters and shaded paused periods, and
+  the ZIP export (CSV per table with history, `sets.csv`, events, blocks as JSON, optional
+  photos, downloaded once). Acceptance tests 7 and 16 pass.
+- Next step: merge the M8 pull request; then M9 – Ops and polish
 - Blockers: none
 
 ## Questions for Puneet
@@ -28,32 +27,32 @@
 | M4  | Today and logging   | done           | 2026-11-23 |
 | M5  | Time rules          | done           | 2026-11-24 |
 | M6  | Journal and metrics | done           | 2026-11-24 |
-| M7  | Replan              | done (PR open) | 2026-11-24 |
-| M8  | Analysis and export | not started    |            |
+| M7  | Replan              | done           | 2026-11-24 |
+| M8  | Analysis and export | done (PR open) | 2026-11-24 |
 | M9  | Ops and polish      | not started    |            |
 
 ## Acceptance tests
 
-| #   | Test                                                                                          | Status                |
-| --- | --------------------------------------------------------------------------------------------- | --------------------- |
-| 1   | Import rejects dosage fields with field path                                                  | passing               |
-| 2   | Import name matching suggests, saves alias, re-import matches                                 | passing               |
-| 3   | Second active workout block refused unless archived or queued                                 | passing               |
-| 4   | Log at 01:30 with day_end_hour 3 belongs to previous date                                     | passing               |
-| 5   | Unlogged slot becomes missed; inside pause becomes paused, excluded from adherence            | passing               |
-| 6   | Prefill amber from other block, blank if never logged, nothing saved until confirmed          | passing               |
-| 7   | Sets-only counts in weekly sets but not volume/PRs; warm-ups in neither                       | rules pass; charts M8 |
-| 8   | Three total workout swaps trigger prompt; Yes creates revision effective tomorrow             | passing               |
-| 9   | Three consecutive skincare swaps trigger prompt; original resets count                        | passing               |
-| 10  | Replan unreachable locks nothing; after 202 late logs refused, corrections flagged after_lock | passing               |
-| 11  | Invalid mocked AI changes dropped and recorded in validation_errors                           | passing               |
-| 12  | Rejecting a proposal changes nothing; accepting writes linked day plans                       | passing               |
-| 13  | Uploaded photo stripped of metadata; coordinates rounded to 2 dp                              | passing               |
-| 14  | Journal post on archived block accepted inside range, refused outside                         | passing               |
-| 15  | Offline logging syncs once online with no duplicates                                          | passing               |
-| 16  | Export ZIP opens in Excel, correct dates, one row per set in sets.csv                         | not started           |
-| 17  | Replan refuses once monthly cost cap reached                                                  | passing               |
-| 18  | App unreachable from outside the tailnet                                                      | not started           |
+| #   | Test                                                                                          | Status      |
+| --- | --------------------------------------------------------------------------------------------- | ----------- |
+| 1   | Import rejects dosage fields with field path                                                  | passing     |
+| 2   | Import name matching suggests, saves alias, re-import matches                                 | passing     |
+| 3   | Second active workout block refused unless archived or queued                                 | passing     |
+| 4   | Log at 01:30 with day_end_hour 3 belongs to previous date                                     | passing     |
+| 5   | Unlogged slot becomes missed; inside pause becomes paused, excluded from adherence            | passing     |
+| 6   | Prefill amber from other block, blank if never logged, nothing saved until confirmed          | passing     |
+| 7   | Sets-only counts in weekly sets but not volume/PRs; warm-ups in neither                       | passing     |
+| 8   | Three total workout swaps trigger prompt; Yes creates revision effective tomorrow             | passing     |
+| 9   | Three consecutive skincare swaps trigger prompt; original resets count                        | passing     |
+| 10  | Replan unreachable locks nothing; after 202 late logs refused, corrections flagged after_lock | passing     |
+| 11  | Invalid mocked AI changes dropped and recorded in validation_errors                           | passing     |
+| 12  | Rejecting a proposal changes nothing; accepting writes linked day plans                       | passing     |
+| 13  | Uploaded photo stripped of metadata; coordinates rounded to 2 dp                              | passing     |
+| 14  | Journal post on archived block accepted inside range, refused outside                         | passing     |
+| 15  | Offline logging syncs once online with no duplicates                                          | passing     |
+| 16  | Export ZIP opens in Excel, correct dates, one row per set in sets.csv                         | passing     |
+| 17  | Replan refuses once monthly cost cap reached                                                  | passing     |
+| 18  | App unreachable from outside the tailnet                                                      | not started |
 
 ## Known issues
 
@@ -66,6 +65,32 @@
 | ---- | ------ | ------- | ---------- | ------ |
 
 ## Change log (newest first)
+
+### 2026-11-24 02:02 IST – M8 Analysis and export
+
+- What:
+  - Shared (`packages/shared/src/analysis.ts`): week helpers and pure functions for every
+    SPEC §9 view (`adherence`, `weeklySets`, `volume`, `prs` with Epley, `exerciseHistory`,
+    `swapStats`, `streaks`, `productUsage`, `dietStats`, `movingAverage`, `replanStats`) and
+    the API shapes; `toCsv` in `csv.ts` (BOM, CRLF, quoting).
+  - Server: `GET /api/analysis` (from, to, block_id, purpose_tag; every view plus pause
+    bands), `GET /api/analysis/exercises/:id`, `GET /api/analysis/compare?block_ids=…`
+    (`apps/server/src/analysis/`); `POST /api/exports` and `GET /api/exports/:id` (one
+    download) in `apps/server/src/export/service.ts`, with `fflate` for the ZIP.
+  - Web: the Analysis tab (`pages/analysis/`: filters in one row, a view picker, SVG bar and
+    line charts with tooltips in `components/charts.tsx`, tables) and More → Export.
+  - Tests: shared unit tests for each view and the CSV writer; API tests for the views, the
+    filters, history, comparison and the export (acceptance 16: one row per set, BOM, ISO
+    dates, latest versions, no auth tables, one download); e2e `m8-analysis.spec.ts`.
+- Why: SPEC §9 and §12 M8.
+- Decisions: DECISIONS.md #79–#83.
+- Migrations: none.
+- Checks: `pnpm check` (244 tests) and `pnpm test:e2e` (20 tests) pass.
+
+### 2026-11-24 01:50 IST – M7 merged
+
+- What: PR #8 (M7 Replan) merged into `main` as `eeaf3a7`.
+- Why: record the merge.
 
 ### 2026-11-24 01:44 IST – M7 Replan
 

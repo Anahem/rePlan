@@ -4,15 +4,13 @@ const LINKS = [
   { label: 'Library', to: '/more/library' },
   { label: 'Metrics', to: '/more/metrics' },
   { label: 'Import', to: '/more/import' },
+  { label: 'Export', to: '/more/export' },
   { label: 'Sign-in & devices', to: '/more/devices' },
 ];
 
-const LATER = [
-  { label: 'Export', milestone: 'M8' },
-  { label: 'Settings', milestone: 'M9' },
-];
+const LATER = [{ label: 'Settings', milestone: 'M9' }];
 
-/** More tab (SPEC §6). Library, Metrics, Import and Sign-in & devices exist so far. */
+/** More tab (SPEC §6). Settings comes in M9. */
 export function More() {
   return (
     <section className="py-6">
