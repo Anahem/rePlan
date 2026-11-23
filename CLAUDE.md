@@ -155,6 +155,26 @@ sessions. Elsewhere run `pnpm --filter @replan/web exec playwright install chrom
   `isLogEntry` where only logs matter.
 - E2E `m6-journal.spec.ts` uses the skincare block `m5-time.spec.ts` leaves active.
 
+## Replan (M7)
+
+- Shared: `packages/shared/src/replan.ts` (AI response schema, `parseAiReply`,
+  `validateChanges`, `checkMoveTarget`, `validateEstimates`, `applyChanges`, `costGbp`,
+  `monthOf`, `nextLock`, API schemas). Plan sessions and slots may carry `moved_from`.
+- Server: `apps/server/src/replan/` — `ai.ts` (`ReplanAi` interface, `anthropicAi`, `mockAi`
+  for unit tests, `devMockAi` for `AI_MOCK=1`), `prompt.ts` (system prompt), `payload.ts`
+  (`ItemIndex`, payload builder, photo resize), `service.ts` (pending, start, run, retry,
+  read, decide), `routes.ts`. The AI call runs after the 202 is sent; API tests poll
+  `GET /api/replan/:id` until the status leaves `received`.
+- Inject the AI in tests with `signedInApp(start, { replanAi: mockAi([...]) })`; extra env
+  (such as `AI_MONTHLY_CAP_GBP`) goes in `env`. Without an AI, Replan answers 503.
+- Replan day plans (`source = replan`) are written with `writeReplanPlan` in `logs/plans.ts`.
+  Revisions with reason `replan` only record a proposal and never generate plans
+  (DECISIONS.md #71).
+- Price table and default model are in `config.ts` (`AI_PRICES_GBP`, `DEFAULT_AI_MODEL`).
+- Web: `lib/replan.ts`, `pages/replan/ReplanButton.tsx` (on Today), `ReplanReview.tsx`
+  (`/replan/:id`). E2E `m7-replan.spec.ts` runs after `m6-journal.spec.ts` and uses its
+  skincare block; the e2e server sets `AI_MOCK=1`.
+
 ## Configuration
 
 Server environment variables are listed in `.env.example` and validated in

@@ -2,14 +2,15 @@
 
 ## Current status
 
-- Milestone: M6 – Journal and metrics (done, in pull request; merge to finish)
-- Last updated: 2026-11-24 00:35 IST
-- Done this session: recorded that M5 merged; built M6: journal posts with text and photos, the
-  photo pipeline (metadata read on the phone, resize, background upload queue with backoff,
-  server re-encode without metadata, thumbnails, rounded coordinates, authenticated photo
-  routes), the timeline with filters and paging, and metric definitions and entries (quick
-  entry on Today). Acceptance tests 13 and 14 pass.
-- Next step: merge the M6 pull request; then M7 – Replan
+- Milestone: M7 – Replan (done, in pull request; merge to finish)
+- Last updated: 2026-11-24 01:44 IST
+- Done this session: recorded that M6 merged; built M7: the pending-change count, the Replan
+  request with the lock on receipt, the AI call behind an interface (Anthropic with a
+  structured output; a mock for tests and e2e), validation of proposed changes, the review
+  screen with accept, accept selected (with edits) and reject, applying decisions (Replan day
+  plans and revision, diet estimates as new log versions), cost tracking and the monthly cap.
+  Acceptance tests 10, 11, 12 and 17 pass.
+- Next step: merge the M7 pull request; then M8 – Analysis and export
 - Blockers: none
 
 ## Questions for Puneet
@@ -26,8 +27,8 @@
 | M3  | Blocks              | done           | 2026-11-23 |
 | M4  | Today and logging   | done           | 2026-11-23 |
 | M5  | Time rules          | done           | 2026-11-24 |
-| M6  | Journal and metrics | done (PR open) | 2026-11-24 |
-| M7  | Replan              | not started    |            |
+| M6  | Journal and metrics | done           | 2026-11-24 |
+| M7  | Replan              | done (PR open) | 2026-11-24 |
 | M8  | Analysis and export | not started    |            |
 | M9  | Ops and polish      | not started    |            |
 
@@ -44,14 +45,14 @@
 | 7   | Sets-only counts in weekly sets but not volume/PRs; warm-ups in neither                       | rules pass; charts M8 |
 | 8   | Three total workout swaps trigger prompt; Yes creates revision effective tomorrow             | passing               |
 | 9   | Three consecutive skincare swaps trigger prompt; original resets count                        | passing               |
-| 10  | Replan unreachable locks nothing; after 202 late logs refused, corrections flagged after_lock | lock rules pass; M7   |
-| 11  | Invalid mocked AI changes dropped and recorded in validation_errors                           | not started           |
-| 12  | Rejecting a proposal changes nothing; accepting writes linked day plans                       | not started           |
+| 10  | Replan unreachable locks nothing; after 202 late logs refused, corrections flagged after_lock | passing               |
+| 11  | Invalid mocked AI changes dropped and recorded in validation_errors                           | passing               |
+| 12  | Rejecting a proposal changes nothing; accepting writes linked day plans                       | passing               |
 | 13  | Uploaded photo stripped of metadata; coordinates rounded to 2 dp                              | passing               |
 | 14  | Journal post on archived block accepted inside range, refused outside                         | passing               |
 | 15  | Offline logging syncs once online with no duplicates                                          | passing               |
 | 16  | Export ZIP opens in Excel, correct dates, one row per set in sets.csv                         | not started           |
-| 17  | Replan refuses once monthly cost cap reached                                                  | not started           |
+| 17  | Replan refuses once monthly cost cap reached                                                  | passing               |
 | 18  | App unreachable from outside the tailnet                                                      | not started           |
 
 ## Known issues
@@ -65,6 +66,45 @@
 | ---- | ------ | ------- | ---------- | ------ |
 
 ## Change log (newest first)
+
+### 2026-11-24 01:44 IST – M7 Replan
+
+- What:
+  - Shared (`packages/shared/src/replan.ts`): the AI response schema, a loose reply parser,
+    per-change validation (`validateChanges`, `checkMoveTarget`, `validateEstimates`),
+    `applyChanges`, cost and month helpers, `nextLock`, and the API shapes. Plan sessions and
+    slots gain `moved_from`; slot logs expose `valueSource` and `aiEstimate`.
+  - Server (`apps/server/src/replan/`): `GET /api/replan/pending`, `POST /api/replan` (cap
+    check, lock through yesterday, `replan.sent`, 202), `GET /api/replan/:id`,
+    `POST /api/replan/:id/retry`, `POST /api/replan/proposals/:id/decision`. The AI sits behind
+    `ReplanAi` (`ai.ts`): Anthropic Messages with a structured output, or a mock
+    (`AppDeps.replanAi`; `AI_MOCK=1` in development and e2e). System prompt in `prompt.ts`,
+    payload in `payload.ts` (names not IDs, 14 days each way, alternatives, meals and up to 6
+    photos at 1024 px). Cost from a GBP price table in `config.ts` (env overrides
+    `AI_PRICE_INPUT_GBP_PER_MTOK`, `AI_PRICE_OUTPUT_GBP_PER_MTOK`).
+  - Applying a decision writes Replan day plans linked to the proposal, superseding the old
+    ones, and a `replan` revision that references it (new column
+    `block_revisions.replan_proposal_id`, migration `0004_replan_revision`); accepted diet
+    estimates become new log versions with `value_source = ai_estimate`. Replan revisions
+    never generate plans; a later edit regenerates future plans.
+  - Web: the Replan (n) button on Today (hidden at 0, disabled offline, confirm with the list
+    of changes and the month's spend), "Review replan" link, and the review screen
+    `/replan/:id` (polls while running; per block: summary, changes with checkboxes, swap item
+    and move date edits, flagged changes unticked, meal estimate chips, dropped changes,
+    Accept / Accept selected / Reject; Try again when failed). Today shows "Moved from" and
+    meal estimates.
+  - Tests: shared unit tests for validation and applying; API tests for acceptance 10, 11, 12
+    and 17, retries, flagging, estimates and the cap; e2e `m7-replan.spec.ts` (aborted request
+    locks nothing; send, review, accept).
+- Why: SPEC §7 and §12 M7.
+- Decisions: DECISIONS.md #69–#78.
+- Migrations: `0004_replan_revision`.
+- Checks: `pnpm check` and `pnpm test:e2e` (18 tests) pass.
+
+### 2026-11-24 01:25 IST – M6 merged
+
+- What: PR #7 (M6 Journal and metrics) merged into `main` as `8409485`.
+- Why: record the merge.
 
 ### 2026-11-24 00:35 IST – M6 Journal and metrics
 

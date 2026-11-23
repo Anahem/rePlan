@@ -158,6 +158,10 @@ export const blockRevisions = sqliteTable(
       enum: ['build', 'import', 'rerun', 'edit', 'default_change', 'replan'],
     }).notNull(),
     definition: json<Record<string, unknown>>('definition').notNull(),
+    /** Reason `replan`: the proposal it records (SPEC §7). */
+    replanProposalId: text('replan_proposal_id').references(
+      (): AnySQLiteColumn => replanProposals.id,
+    ),
     createdAt: text('created_at').notNull(),
   },
   (t) => [uniqueIndex('block_revisions_block_version_idx').on(t.blockId, t.version)],

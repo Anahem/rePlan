@@ -139,11 +139,15 @@ export const planSlotSchema = z.object({
   /** Library item ID, or null for guidance-only slots. */
   item_id: z.string().nullable(),
   guidance: z.string().nullable(),
+  /** Set when a Replan moved this slot here from another date (SPEC §3). */
+  moved_from: z.string().optional(),
 });
 export const planSessionSchema = z.object({
   key: z.string(),
   name: z.string(),
   slots: z.array(planSlotSchema),
+  /** Set when a Replan moved this session here from another date. */
+  moved_from: z.string().optional(),
 });
 export const dayPlanSchema = z.object({
   schema_version: z.literal(1),
@@ -223,6 +227,17 @@ export const slotLogSchema = z.object({
   version: z.number().int(),
   supersedesId: z.string().nullable(),
   deleted: z.boolean(),
+  /** `ai_estimate` once a Replan estimate was accepted (SPEC §7). */
+  valueSource: z.enum(['manual', 'ai_estimate', 'food_db']).optional(),
+  aiEstimate: z
+    .object({
+      rating: z.enum(['on_plan', 'partly', 'off']),
+      kcal_low: z.number(),
+      kcal_high: z.number(),
+      note: z.string(),
+    })
+    .nullable()
+    .optional(),
 });
 export type SlotLog = z.infer<typeof slotLogSchema>;
 

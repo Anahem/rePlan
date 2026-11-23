@@ -176,6 +176,11 @@ export function deviceToday(dayEndHour = 3): string {
 }
 
 const ERROR_TEXT: Record<string, string> = {
+  ai_unavailable: 'Replan is not set up on the server (no AI key).',
+  replan_running: 'A replan is already running.',
+  nothing_pending: 'Nothing has changed since the last replan.',
+  already_decided: 'This proposal was already decided.',
+  not_failed: 'Only a failed replan can be retried.',
   not_found: 'Block not found.',
   archived: 'Archived blocks cannot be edited. Re-run it instead.',
   not_draft: 'Only a draft can be activated or queued.',

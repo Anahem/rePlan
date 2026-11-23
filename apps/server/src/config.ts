@@ -23,6 +23,11 @@ const envSchema = z.object({
   ANTHROPIC_API_KEY: z.string().min(1).optional(),
   AI_MODEL: z.string().min(1).optional(),
   AI_MONTHLY_CAP_GBP: z.coerce.number().nonnegative().default(5),
+  // Development and tests only: a stand-in AI that needs no key (DECISIONS.md #75).
+  AI_MOCK: z.enum(['0', '1']).optional(),
+  // Override the price table below, in GBP per million tokens (both or neither).
+  AI_PRICE_INPUT_GBP_PER_MTOK: z.coerce.number().nonnegative().optional(),
+  AI_PRICE_OUTPUT_GBP_PER_MTOK: z.coerce.number().nonnegative().optional(),
   DEFAULT_TZ: z.string().min(1).default('Europe/London'),
   HEALTHCHECK_URL: z.url().optional(),
   // Directory of the built PWA. Defaults to apps/web/dist in the workspace.
@@ -31,6 +36,40 @@ const envSchema = z.object({
 });
 
 type Env = z.infer<typeof envSchema>;
+
+/** The Replan model when `AI_MODEL` is unset (SPEC §2: a current Sonnet). */
+export const DEFAULT_AI_MODEL = 'claude-sonnet-5-5';
+
+/**
+ * Price table for `cost_gbp` (SPEC §7), GBP per million tokens: the USD list
+ * prices at 0.80 GBP per USD (DECISIONS.md #74).
+ */
+export const AI_PRICES_GBP: Record<string, { inputPerMTok: number; outputPerMTok: number }> = {
+  'claude-sonnet-5-5': { inputPerMTok: 1.6, outputPerMTok: 8 },
+  'claude-opus-5-5': { inputPerMTok: 3.2, outputPerMTok: 16 },
+  'claude-haiku-5-5': { inputPerMTok: 0.08, outputPerMTok: 0.4 },
+  'claude-fable-5-2': { inputPerMTok: 6.4, outputPerMTok: 32 },
+};
+
+/** The price for a model: the env override, the table, or the dearest entry when unknown. */
+export function aiPrice(
+  config: Pick<Env, 'AI_PRICE_INPUT_GBP_PER_MTOK' | 'AI_PRICE_OUTPUT_GBP_PER_MTOK'>,
+  model: string,
+) {
+  if (
+    config.AI_PRICE_INPUT_GBP_PER_MTOK !== undefined &&
+    config.AI_PRICE_OUTPUT_GBP_PER_MTOK !== undefined
+  ) {
+    return {
+      inputPerMTok: config.AI_PRICE_INPUT_GBP_PER_MTOK,
+      outputPerMTok: config.AI_PRICE_OUTPUT_GBP_PER_MTOK,
+    };
+  }
+  return (
+    AI_PRICES_GBP[model] ??
+    Object.values(AI_PRICES_GBP).reduce((a, b) => (b.outputPerMTok > a.outputPerMTok ? b : a))
+  );
+}
 
 export type Config = Omit<Env, 'ORIGIN' | 'RP_ID' | 'SESSION_SECRET'> & {
   ORIGIN: string;
@@ -68,6 +107,19 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     problems.push('SESSION_SECRET is required in production (at least 32 characters)');
   }
   secret ??= crypto.randomBytes(32).toString('hex');
+
+  if (
+    (parsed.AI_PRICE_INPUT_GBP_PER_MTOK === undefined) !==
+    (parsed.AI_PRICE_OUTPUT_GBP_PER_MTOK === undefined)
+  ) {
+    problems.push(
+      'Set both AI_PRICE_INPUT_GBP_PER_MTOK and AI_PRICE_OUTPUT_GBP_PER_MTOK, or neither',
+    );
+  }
+
+  if (production && parsed.AI_MOCK === '1') {
+    problems.push('AI_MOCK is for development and tests only; remove it in production');
+  }
 
   if (production && parsed.SETUP_TOKEN) {
     problems.push('SETUP_TOKEN is for development and tests only; remove it in production');

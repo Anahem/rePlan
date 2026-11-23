@@ -15,6 +15,7 @@ import { Timeline } from './pages/Timeline';
 import { Composer } from './pages/journal/Composer';
 import { MetricsList } from './pages/metrics/MetricsList';
 import { MetricPage } from './pages/metrics/MetricPage';
+import { ReplanReview } from './pages/replan/ReplanReview';
 
 export function App() {
   return (
@@ -28,6 +29,7 @@ export function App() {
           <Route path="blocks/new" element={<BlockBuilder />} />
           <Route path="blocks/:id" element={<BlockDetailPage />} />
           <Route path="blocks/:id/edit" element={<BlockBuilder />} />
+          <Route path="replan/:id" element={<ReplanReview />} />
           <Route path="analysis" element={<Placeholder title="Analysis" milestone="M8" />} />
           <Route path="more" element={<More />} />
           <Route path="more/devices" element={<Devices />} />

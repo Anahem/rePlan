@@ -1,0 +1,1 @@
+ALTER TABLE `block_revisions` ADD `replan_proposal_id` text REFERENCES replan_proposals(id);

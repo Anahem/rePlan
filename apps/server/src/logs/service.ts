@@ -59,6 +59,8 @@ export function toLog(row: LogRow): SlotLog {
     version: row.version,
     supersedesId: row.supersedesId,
     deleted: row.deleted,
+    valueSource: row.valueSource,
+    aiEstimate: (row.aiEstimate as SlotLog['aiEstimate']) ?? null,
   };
 }
 

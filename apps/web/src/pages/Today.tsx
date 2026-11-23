@@ -1,4 +1,5 @@
 import {
+  RATING_LABELS,
   isLocked,
   type BlockKind,
   type LogSet,
@@ -30,6 +31,7 @@ import { MetricEntrySheet } from './metrics/MetricEntrySheet';
 import { ExtraSheet } from './today/ExtraSheet';
 import { LogSheet } from './today/LogSheet';
 import { SwapSheet } from './today/SwapSheet';
+import { ReplanButton } from './replan/ReplanButton';
 
 type SheetState =
   | {
@@ -188,6 +190,17 @@ function SlotRow({
           </p>
           {planned && slot.guidance && (
             <p className="text-sm text-slate-600 italic dark:text-slate-300">{slot.guidance}</p>
+          )}
+          {(slot.moved_from ?? session.moved_from) && (
+            <p className="text-xs text-sky-700 dark:text-sky-300">
+              Moved from {formatDate((slot.moved_from ?? session.moved_from)!)}
+            </p>
+          )}
+          {real?.aiEstimate && (
+            <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400" data-testid="estimate">
+              Estimate: {RATING_LABELS[real.aiEstimate.rating]}, {real.aiEstimate.kcal_low}–
+              {real.aiEstimate.kcal_high} kcal
+            </p>
           )}
           {real && (
             <p className="mt-0.5 truncate text-sm text-slate-500 dark:text-slate-400">
@@ -610,6 +623,7 @@ export function Today() {
             ? 'All changes synced'
             : 'Offline: changes will sync later'}
       </p>
+      {(!data || data.date === data.today) && <ReplanButton />}
       {refused.map((e) => (
         <div
           key={e.id}

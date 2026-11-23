@@ -15,6 +15,8 @@ import { registerLogRoutes } from './logs/routes.js';
 import { registerJournalRoutes } from './journal/routes.js';
 import { photoDirFor } from './journal/service.js';
 import { registerLibraryRoutes } from './library/routes.js';
+import { anthropicAi, devMockAi, type ReplanAi } from './replan/ai.js';
+import { registerReplanRoutes } from './replan/routes.js';
 import { VERSION } from './version.js';
 
 export interface AppDeps {
@@ -26,6 +28,8 @@ export interface AppDeps {
   now?: () => Date;
   /** Where photo files go; default `DATA_DIR/photos`. */
   photoDir?: string;
+  /** The Replan AI; default Anthropic when `ANTHROPIC_API_KEY` is set. Null disables it. */
+  replanAi?: ReplanAi | null;
 }
 
 /** apps/web/dist, resolved from src/ or dist/. */
@@ -87,7 +91,20 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
   registerLibraryRoutes(app, { config, db, now });
   registerBlockRoutes(app, { config, db, now });
   registerLogRoutes(app, { config, db, now });
-  registerJournalRoutes(app, { config, db, now, photoDir: deps.photoDir ?? photoDirFor(config) });
+  const photoDir = deps.photoDir ?? photoDirFor(config);
+  registerJournalRoutes(app, { config, db, now, photoDir });
+  registerReplanRoutes(app, {
+    config,
+    db,
+    now,
+    photoDir,
+    ai:
+      deps.replanAi !== undefined
+        ? deps.replanAi
+        : config.AI_MOCK === '1'
+          ? devMockAi()
+          : anthropicAi(config),
+  });
 
   app.get('/api/health', { config: { auth: 'public' } }, async (): Promise<HealthResponse> => {
     db.$client.prepare('SELECT 1').get();
