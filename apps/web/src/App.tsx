@@ -11,6 +11,10 @@ import { LibraryList } from './pages/library/LibraryList';
 import { More } from './pages/More';
 import { Placeholder } from './pages/Placeholder';
 import { Today } from './pages/Today';
+import { Timeline } from './pages/Timeline';
+import { Composer } from './pages/journal/Composer';
+import { MetricsList } from './pages/metrics/MetricsList';
+import { MetricPage } from './pages/metrics/MetricPage';
 
 export function App() {
   return (
@@ -18,7 +22,8 @@ export function App() {
       <Routes>
         <Route element={<Layout />}>
           <Route index element={<Today />} />
-          <Route path="timeline" element={<Placeholder title="Timeline" milestone="M6" />} />
+          <Route path="timeline" element={<Timeline />} />
+          <Route path="journal/new" element={<Composer />} />
           <Route path="blocks" element={<BlocksList />} />
           <Route path="blocks/new" element={<BlockBuilder />} />
           <Route path="blocks/:id" element={<BlockDetailPage />} />
@@ -30,6 +35,8 @@ export function App() {
           <Route path="more/library" element={<LibraryList />} />
           <Route path="more/library/new" element={<LibraryItemPage />} />
           <Route path="more/library/:id" element={<LibraryItemPage />} />
+          <Route path="more/metrics" element={<MetricsList />} />
+          <Route path="more/metrics/:id" element={<MetricPage />} />
           <Route path="*" element={<Placeholder title="Not found" />} />
         </Route>
       </Routes>

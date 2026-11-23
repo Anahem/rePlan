@@ -140,6 +140,21 @@ sessions. Elsewhere run `pnpm --filter @replan/web exec playwright install chrom
   `target.replaces`. Pause and prompt calls go straight to the API (need a connection).
 - E2E `m5-time.spec.ts` runs after `m4-today.spec.ts` and archives active blocks first.
 
+## Journal, photos and metrics (M6)
+
+- Shared: `packages/shared/src/journal.ts` (post, photo and timeline schemas, `postRange`,
+  `roundCoord`) and `metrics.ts` (metric and entry schemas, `entryValueIssues`,
+  `currentEntries`, `formatMetricValue`).
+- Server: `apps/server/src/journal/` (posts, photo upload with sharp, routes for journal,
+  photos, timeline and metrics), `metrics/service.ts`, `timeline/service.ts`. Photo files go
+  in `AppDeps.photoDir` (default `DATA_DIR/photos`, a temp folder for `:memory:`); tests get a
+  temp folder from `signedInApp()` (`t.photoDir`) and send raw bodies with `t.send()`.
+- Web: `lib/journal.ts` (`preparePhoto` reads EXIF with exifr before resizing, `savePost`, the
+  upload queue started in `Layout`), `lib/metrics.ts`; screens `pages/Timeline.tsx`,
+  `pages/journal/Composer.tsx`, `pages/metrics/`. Outbox entries have a `kind`; filter with
+  `isLogEntry` where only logs matter.
+- E2E `m6-journal.spec.ts` uses the skincare block `m5-time.spec.ts` leaves active.
+
 ## Configuration
 
 Server environment variables are listed in `.env.example` and validated in

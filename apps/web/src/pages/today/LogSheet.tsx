@@ -16,6 +16,7 @@ import { useState } from 'react';
 import { Sheet } from '../../components/Sheet';
 import { Button, ErrorText, inputClass } from '../../components/ui';
 import { formatDate } from '../../lib/blocks';
+import { preparePhoto, savePost } from '../../lib/journal';
 import { deleteLog, saveLog, type LogTarget } from '../../lib/today';
 
 const SET_TYPE_LABELS: Record<SetType, string> = {
@@ -276,8 +277,10 @@ export function LogSheet({
   prefill,
   previous,
   staples,
+  blockName,
   onClose,
 }: {
+  blockName?: string;
   kind: BlockKind;
   title: string;
   target: LogTarget;
@@ -293,6 +296,30 @@ export function LogSheet({
   const [notes, setNotes] = useState(previous?.payload.notes ?? '');
   const [issues, setIssues] = useState<PayloadIssue[]>([]);
   const [busy, setBusy] = useState(false);
+  const [photoNote, setPhotoNote] = useState('');
+
+  /** The diet photo button: a journal post on the same block and date (SPEC §6). */
+  const addPhoto = async (files: FileList | null) => {
+    if (!files?.length) return;
+    setPhotoNote('Preparing…');
+    try {
+      const photos = [];
+      for (const f of Array.from(files)) photos.push(await preparePhoto(f));
+      await savePost({
+        blockId: target.blockId,
+        blockName: blockName ?? '',
+        kind,
+        date: target.date,
+        text: null,
+        photos,
+      });
+      setPhotoNote(
+        `${photos.length === 1 ? 'Photo' : `${photos.length} photos`} added to the journal.`,
+      );
+    } catch {
+      setPhotoNote('Could not read that photo.');
+    }
+  };
 
   const save = async () => {
     const raw = {
@@ -364,6 +391,25 @@ export function LogSheet({
                   </button>
                 ))}
               </div>
+            )}
+            <label className="mt-3 inline-flex min-h-10 cursor-pointer items-center rounded-lg bg-slate-200 px-3 text-sm font-medium dark:bg-slate-700">
+              Photo
+              <input
+                type="file"
+                accept="image/*"
+                multiple
+                className="sr-only"
+                aria-label="Add a meal photo"
+                onChange={(e) => {
+                  void addPhoto(e.target.files);
+                  e.target.value = '';
+                }}
+              />
+            </label>
+            {photoNote && (
+              <p role="status" className="mt-1 text-sm text-slate-500 dark:text-slate-400">
+                {photoNote}
+              </p>
             )}
           </div>
         )}

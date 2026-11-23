@@ -1,4 +1,12 @@
-import type { LogCreateBody, LogDeleteBody, SlotLog } from '@replan/shared';
+import type {
+  LogCreateBody,
+  LogDeleteBody,
+  MetricEntry,
+  MetricEntryBody,
+  Post,
+  PostCreateBody,
+  SlotLog,
+} from '@replan/shared';
 import Dexie, { type Table } from 'dexie';
 import { useSyncExternalStore } from 'react';
 import { api, ApiError } from './api';
@@ -9,16 +17,50 @@ import { api, ApiError } from './api';
  * key, so a write that is sent twice is saved once. Reads are cached by key so
  * Today opens without a connection.
  */
-export interface OutboxEntry {
+interface OutboxBase {
   /** The ULID of the version being written. */
   id: string;
   path: string;
-  body: LogCreateBody | LogDeleteBody;
-  /** What the write will look like once saved, for showing it before it syncs. */
-  preview: SlotLog;
   createdAt: string;
   attempts: number;
   /** Set when the server refused it; it then waits for the user. */
+  error: string | null;
+}
+
+/** A queued write and, for showing it before it syncs, what it will look like once saved. */
+export type OutboxEntry = OutboxBase &
+  (
+    | { kind?: 'log'; body: LogCreateBody | LogDeleteBody; preview: SlotLog }
+    | { kind: 'post'; body: PostCreateBody; preview: Post }
+    | {
+        kind: 'metric';
+        body: MetricEntryBody | { id: string; logged_at: string };
+        preview: MetricEntry;
+      }
+  );
+export type OutboxKind = NonNullable<OutboxEntry['kind']>;
+
+/** Log writes (entries queued before M6 have no kind). */
+export const isLogEntry = (e: OutboxEntry): e is Extract<OutboxEntry, { preview: SlotLog }> =>
+  !e.kind || e.kind === 'log';
+
+/** A short line naming a refused write. */
+export function entryLabel(e: OutboxEntry): string {
+  if (e.kind === 'post') return `journal post, ${e.preview.date}`;
+  if (e.kind === 'metric') return 'metric entry';
+  return e.preview.date;
+}
+
+/** A photo file waiting to upload (SPEC §8 step 3). */
+export interface UploadEntry {
+  /** The photo's ULID. */
+  id: string;
+  postId: string;
+  blob: Blob;
+  createdAt: string;
+  attempts: number;
+  /** Epoch ms of the next try. */
+  nextAt: number;
   error: string | null;
 }
 
@@ -31,9 +73,15 @@ interface CacheEntry {
 class ReplanDb extends Dexie {
   outbox!: Table<OutboxEntry, string>;
   cache!: Table<CacheEntry, string>;
+  uploads!: Table<UploadEntry, string>;
   constructor() {
     super('replan');
     this.version(1).stores({ outbox: 'id, createdAt', cache: 'key' });
+    this.version(2).stores({
+      outbox: 'id, createdAt',
+      cache: 'key',
+      uploads: 'id, postId, createdAt',
+    });
   }
 }
 
@@ -74,16 +122,24 @@ export function onSynced(fn: () => void): () => void {
 
 // ---- outbox ----------------------------------------------------------------
 
-export async function enqueue(path: string, body: OutboxEntry['body'], preview: SlotLog) {
+type Payload<K extends OutboxKind> = Extract<OutboxEntry, { kind?: K }>;
+
+export async function enqueue<K extends OutboxKind = 'log'>(
+  path: string,
+  body: Payload<K>['body'],
+  preview: Payload<K>['preview'],
+  kind?: K,
+) {
   await localDb.outbox.put({
     id: body.id,
     path,
     body,
     preview,
+    kind: kind ?? 'log',
     createdAt: new Date().toISOString(),
     attempts: 0,
     error: null,
-  });
+  } as OutboxEntry);
   await refresh();
   void flush();
 }
@@ -99,6 +155,7 @@ const REFUSAL_TEXT: Record<string, string> = {
   outside_block: 'The date is outside the block.',
   unknown_slot: 'The slot is no longer in the plan.',
   future_date: 'The date is in the future.',
+  archived: 'The metric was archived before this synced.',
 };
 
 let flushing: Promise<void> | null = null;

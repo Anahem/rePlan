@@ -2,13 +2,14 @@
 
 ## Current status
 
-- Milestone: M5 – Time rules (done, in pull request; merge to finish)
-- Last updated: 2026-11-23 23:45 IST
-- Done this session: recorded that M4 merged; built M5: day close with missed and paused rows,
-  the 15-minute job, late logs, the lock, corrections after the lock, pauses (one block or all,
-  with or without pushing the end back) and the default-change prompt. Acceptance tests 4, 5, 8
-  and 9 pass; the lock part of 10 passes (Replan sets the lock in M7).
-- Next step: merge the M5 pull request; then M6 – Journal and metrics
+- Milestone: M6 – Journal and metrics (done, in pull request; merge to finish)
+- Last updated: 2026-11-24 00:35 IST
+- Done this session: recorded that M5 merged; built M6: journal posts with text and photos, the
+  photo pipeline (metadata read on the phone, resize, background upload queue with backoff,
+  server re-encode without metadata, thumbnails, rounded coordinates, authenticated photo
+  routes), the timeline with filters and paging, and metric definitions and entries (quick
+  entry on Today). Acceptance tests 13 and 14 pass.
+- Next step: merge the M6 pull request; then M7 – Replan
 - Blockers: none
 
 ## Questions for Puneet
@@ -24,8 +25,8 @@
 | M2  | Data and library    | done           | 2026-11-23 |
 | M3  | Blocks              | done           | 2026-11-23 |
 | M4  | Today and logging   | done           | 2026-11-23 |
-| M5  | Time rules          | done (PR open) | 2026-11-23 |
-| M6  | Journal and metrics | not started    |            |
+| M5  | Time rules          | done           | 2026-11-24 |
+| M6  | Journal and metrics | done (PR open) | 2026-11-24 |
 | M7  | Replan              | not started    |            |
 | M8  | Analysis and export | not started    |            |
 | M9  | Ops and polish      | not started    |            |
@@ -46,8 +47,8 @@
 | 10  | Replan unreachable locks nothing; after 202 late logs refused, corrections flagged after_lock | lock rules pass; M7   |
 | 11  | Invalid mocked AI changes dropped and recorded in validation_errors                           | not started           |
 | 12  | Rejecting a proposal changes nothing; accepting writes linked day plans                       | not started           |
-| 13  | Uploaded photo stripped of metadata; coordinates rounded to 2 dp                              | not started           |
-| 14  | Journal post on archived block accepted inside range, refused outside                         | not started           |
+| 13  | Uploaded photo stripped of metadata; coordinates rounded to 2 dp                              | passing               |
+| 14  | Journal post on archived block accepted inside range, refused outside                         | passing               |
 | 15  | Offline logging syncs once online with no duplicates                                          | passing               |
 | 16  | Export ZIP opens in Excel, correct dates, one row per set in sets.csv                         | not started           |
 | 17  | Replan refuses once monthly cost cap reached                                                  | not started           |
@@ -64,6 +65,43 @@
 | ---- | ------ | ------- | ---------- | ------ |
 
 ## Change log (newest first)
+
+### 2026-11-24 00:35 IST – M6 Journal and metrics
+
+- What:
+  - Shared (`packages/shared/src/journal.ts`, `metrics.ts`): post, photo, timeline and metric
+    schemas; post date range per block; coordinate rounding; entry value checks; current
+    entry versions; value formatting.
+  - Server: posts (`POST /api/posts`, `GET|PATCH /api/posts/:id`, `POST /api/posts/:id/photos`),
+    photos (`PUT /api/photos/:id` raw JPEG, `GET /api/photos/:id[/thumb]`,
+    `POST /api/photos/:id/archive`), `GET /api/timeline`, metrics (`/api/metrics` CRUD,
+    archive, restore, entries; `POST /api/metric-entries`, `…/:id/delete`). Photos are
+    re-encoded with sharp (no EXIF, GPS, XMP, IPTC or ICC), at most 2560 px, with a 400 px
+    thumbnail, under `DATA_DIR/photos/YYYY/MM/`. New column `photos.archived_at` (migration
+    `0003_photo_archive`). Events `journal.posted`, `journal.edited`, `journal.photos_added`,
+    `photo.uploaded`, `photo.archived`, `metric.created`, `metric.updated`, `metric.archived`,
+    `metric.restored`, `metric.logged`, `metric.edited`, `metric.deleted`.
+  - Web: Timeline tab (filters by kind, block, posts or photos; Older; Plan vs actual per day;
+    edit post text, archive photos), journal composer, photo button on the diet log sheet,
+    Dexie upload queue (`uploads` table) with backoff, More → Metrics (list, create, edit,
+    archive, entries with edit and remove), Log metric on Today. Posts and metric entries go
+    through the outbox, so they work offline.
+- Why: SPEC §6, §8 and §12 M6
+- Tests: shared unit tests (`journal.test.ts`); API tests (`journal/journal.test.ts`,
+  `metrics/metrics.test.ts`: posts, acceptance 13 and 14, uploads, archive, timeline merge,
+  filters and paging, metric kinds, versions); web upload-queue tests; e2e `m6-journal.spec.ts`
+  (metric from Today and edit, post with a photo that uploads stripped, timeline filters).
+  Acceptance 13 and 14 passing.
+- Spec deviation: none; choices the spec leaves open are DECISIONS.md #62–#68
+- Commit: see the M6 pull request
+
+### 2026-11-24 00:13 IST – M5 merged
+
+- What: M5 pull request #6 merged into `main` (merge commit `63a9b72`).
+- Why: SPEC working rule 5
+- Tests: CI green on the pull request
+- Spec deviation: none
+- Commit: 63a9b72
 
 ### 2026-11-23 23:45 IST – M5 Time rules
 

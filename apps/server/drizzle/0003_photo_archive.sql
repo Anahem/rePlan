@@ -1,0 +1,1 @@
+ALTER TABLE `photos` ADD `archived_at` text;

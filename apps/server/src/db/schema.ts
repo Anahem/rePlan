@@ -277,6 +277,8 @@ export const photos = sqliteTable(
       .notNull()
       .default('pending'),
     createdAt: text('created_at').notNull(),
+    /** Photos are archived, never deleted (SPEC §8). */
+    archivedAt: text('archived_at'),
   },
   (t) => [index('photos_post_idx').on(t.postId)],
 );

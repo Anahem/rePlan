@@ -22,9 +22,11 @@ import {
   formatDate,
   resumeBlock,
 } from '../lib/blocks';
-import { discard, onSynced, useOutbox, type OutboxEntry } from '../lib/offline';
+import { discard, entryLabel, onSynced, useOutbox, type OutboxEntry } from '../lib/offline';
 import { TODAY_KEY, fetchToday, isGap, mergeLogs, saveLog, type LogTarget } from '../lib/today';
 import { useOnline } from '../lib/useOnline';
+import { METRICS_KEY, listMetrics } from '../lib/metrics';
+import { MetricEntrySheet } from './metrics/MetricEntrySheet';
 import { ExtraSheet } from './today/ExtraSheet';
 import { LogSheet } from './today/LogSheet';
 import { SwapSheet } from './today/SwapSheet';
@@ -553,6 +555,8 @@ export function Today() {
   const outbox = useOutbox();
   const qc = useQueryClient();
   const [sheet, setSheet] = useState<SheetState | null>(null);
+  const [metricSheet, setMetricSheet] = useState(false);
+  const metrics = useQuery({ queryKey: METRICS_KEY, queryFn: listMetrics, retry: false });
 
   const today = useQuery({
     queryKey: [...TODAY_KEY, date ?? 'current'],
@@ -613,7 +617,7 @@ export function Today() {
           className="mt-2 flex items-center justify-between gap-2 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-800 dark:bg-red-950 dark:text-red-200"
         >
           <span>
-            Not saved ({e.preview.date}): {e.error}
+            Not saved ({entryLabel(e)}): {e.error}
           </span>
           <button
             type="button"
@@ -644,6 +648,16 @@ export function Today() {
       {data?.prompts.map((p) => (
         <PromptCard key={p.id} prompt={p} />
       ))}
+
+      {!!metrics.data?.some((m) => !m.archivedAt) && (
+        <button
+          type="button"
+          className="mt-3 min-h-10 rounded-lg bg-slate-200 px-3 text-sm font-medium dark:bg-slate-700"
+          onClick={() => setMetricSheet(true)}
+        >
+          Log metric
+        </button>
+      )}
 
       {today.isPending && <p className="mt-6 text-sm text-slate-500">Loading…</p>}
       {today.isError && (
@@ -679,8 +693,12 @@ export function Today() {
           prefill={sheet.prefill}
           previous={sheet.previous}
           staples={data?.kinds.find((k) => k.kind === 'diet')?.staples ?? []}
+          blockName={data?.kinds.find((k) => k.block?.id === sheet.target.blockId)?.block?.name}
           onClose={() => setSheet(null)}
         />
+      )}
+      {metricSheet && (
+        <MetricEntrySheet metrics={metrics.data ?? []} onClose={() => setMetricSheet(false)} />
       )}
       {sheet?.type === 'swap' && (
         <SwapSheet
