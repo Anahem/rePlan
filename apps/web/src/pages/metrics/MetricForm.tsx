@@ -169,7 +169,7 @@ export function MetricForm({
       )}
       {v.reminder.type !== 'none' && (
         <p className="text-xs text-slate-500 dark:text-slate-400">
-          Reminders are saved now; notifications arrive with Settings in M9.
+          Reminders arrive as notifications once they are turned on in Settings.
         </p>
       )}
       <ErrorText>{error}</ErrorText>

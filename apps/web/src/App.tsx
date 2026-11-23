@@ -7,6 +7,7 @@ import { BlocksList } from './pages/blocks/BlocksList';
 import { Devices } from './pages/Devices';
 import { ImportPage } from './pages/ImportPage';
 import { ExportPage } from './pages/ExportPage';
+import { SettingsPage } from './pages/Settings';
 import { Analysis } from './pages/analysis/Analysis';
 import { LibraryItemPage } from './pages/library/LibraryItemPage';
 import { LibraryList } from './pages/library/LibraryList';
@@ -35,6 +36,7 @@ export function App() {
           <Route path="analysis" element={<Analysis />} />
           <Route path="more" element={<More />} />
           <Route path="more/devices" element={<Devices />} />
+          <Route path="more/settings" element={<SettingsPage />} />
           <Route path="more/import" element={<ImportPage />} />
           <Route path="more/export" element={<ExportPage />} />
           <Route path="more/library" element={<LibraryList />} />

@@ -24,8 +24,8 @@ of truth.** Never change a spec decision without Puneet's approval.
 | `apps/web`        | React + Vite PWA (Tailwind, React Router, TanStack Query)           |
 | `apps/server`     | Fastify API; serves the built PWA; SQLite via Drizzle               |
 | `packages/shared` | zod schemas, types and pure logic (scheduling, prefill, matching …) |
-| `scripts`         | seed, backup and restore scripts (later milestones)                 |
-| `deploy`          | `Dockerfile`, `docker-compose.yml`, `SETUP.md` (M9)                 |
+| `scripts`         | seed, backup, restore and monitor scripts                           |
+| `deploy`          | `Dockerfile`, `docker-compose.yml`, `SETUP.md`, `crontab.example`   |
 
 Pure rules (SPEC §5) go in `packages/shared` as unit-tested functions. Web and server import
 `@replan/shared`; in dev, tests and Vite it resolves to the TypeScript source through the
@@ -190,6 +190,21 @@ sessions. Elsewhere run `pnpm --filter @replan/web exec playwright install chrom
   in `lib/analysis.ts`.
 - E2E `m8-analysis.spec.ts` runs after the M4–M7 specs and reads what they logged.
 
+## Settings, push and ops (M9)
+
+- Shared: `packages/shared/src/settings.ts` (`userSettingsSchema`, `DEFAULT_SETTINGS`, push
+  schemas, `wallClock`, `isDue`, `isMetricDue`, `sessionMatches`).
+- Server: `settings.ts` (`getSetting` for every user setting, `updateSettings`), `push/service.ts`
+  (VAPID keys, subscriptions, `sendToAll`, `runReminders`) and `push/routes.ts`
+  (`/api/settings`, `/api/push/*`). `jobs.ts` runs reminders every minute. Push state lives in
+  `settings` under `push.*`, which the export leaves out. Tests inject a fake with
+  `signedInApp(start, { pushSender })`.
+- Web: `pages/Settings.tsx` (`/more/settings`), `lib/settings.ts`; push handlers in
+  `apps/web/public/push-sw.js`, imported into the generated service worker.
+- Ops: `apps/server/src/ops/backup.ts` with the CLIs `dist/cli/backup.js` and
+  `dist/cli/check-db.js`; host scripts `scripts/backup.sh`, `restore.sh`, `monitor.sh`
+  (shared `lib.sh`); `deploy/crontab.example`; the full server guide is `deploy/SETUP.md`.
+
 ## Configuration
 
 Server environment variables are listed in `.env.example` and validated in
@@ -198,7 +213,7 @@ of at least 32 characters; `RP_ID` defaults to the hostname of `ORIGIN`. `SETUP_
 setup token) is for development and tests only and is refused in production. `HOST` defaults to `127.0.0.1`; the Docker image sets `0.0.0.0`
 and compose publishes the port on the host's loopback only.
 
-## Deploy (details in `deploy/SETUP.md`, written in M9)
+## Deploy (details in `deploy/SETUP.md`)
 
 ```sh
 cd /srv/tracker

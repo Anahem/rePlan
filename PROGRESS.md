@@ -2,15 +2,17 @@
 
 ## Current status
 
-- Milestone: M8 – Analysis and export (done, in pull request; merge to finish)
-- Last updated: 2026-11-24 02:02 IST
-- Done this session: recorded that M7 merged; built M8: every SPEC §9 view (adherence, weekly
-  sets per muscle, volume, PRs, exercise history, swaps, skincare, diet, metrics, block
-  comparison, Replan) with date, block and purpose-tag filters and shaded paused periods, and
-  the ZIP export (CSV per table with history, `sets.csv`, events, blocks as JSON, optional
-  photos, downloaded once). Acceptance tests 7 and 16 pass.
-- Next step: merge the M8 pull request; then M9 – Ops and polish
-- Blockers: none
+- Milestone: M9 – Ops and polish (repo work done, in pull request; server steps left for Puneet)
+- Last updated: 2026-11-24 02:25 IST
+- Done this session: recorded that M8 merged; built M9's repo side: the Settings screen and
+  API (day end, block-end reminder, swap prompts, purpose tags, reminder times, photo size, AI
+  cap display), Web Push with reminders (skincare AM/PM, workout, meals, block ending, metrics),
+  backup, restore-test and monitoring scripts with cron, and `deploy/SETUP.md`, the
+  step-by-step server guide.
+- Next step: merge the M9 pull request; then Puneet follows `deploy/SETUP.md` on the VPS (server,
+  Tailscale, `.env` with the AI key, exercise seed, backups, healthchecks), runs the
+  real-iPhone checklist and acceptance test 18, and reports back.
+- Blockers: none in the repo; the rest needs Puneet at a PC.
 
 ## Questions for Puneet
 
@@ -18,18 +20,18 @@
 
 ## Milestones
 
-| #   | Milestone           | Status         | Completed  |
-| --- | ------------------- | -------------- | ---------- |
-| M0  | Scaffold            | done           | 2026-11-23 |
-| M1  | Auth                | done           | 2026-11-23 |
-| M2  | Data and library    | done           | 2026-11-23 |
-| M3  | Blocks              | done           | 2026-11-23 |
-| M4  | Today and logging   | done           | 2026-11-23 |
-| M5  | Time rules          | done           | 2026-11-24 |
-| M6  | Journal and metrics | done           | 2026-11-24 |
-| M7  | Replan              | done           | 2026-11-24 |
-| M8  | Analysis and export | done (PR open) | 2026-11-24 |
-| M9  | Ops and polish      | not started    |            |
+| #   | Milestone           | Status                                            | Completed  |
+| --- | ------------------- | ------------------------------------------------- | ---------- |
+| M0  | Scaffold            | done                                              | 2026-11-23 |
+| M1  | Auth                | done                                              | 2026-11-23 |
+| M2  | Data and library    | done                                              | 2026-11-23 |
+| M3  | Blocks              | done                                              | 2026-11-23 |
+| M4  | Today and logging   | done                                              | 2026-11-23 |
+| M5  | Time rules          | done                                              | 2026-11-24 |
+| M6  | Journal and metrics | done                                              | 2026-11-24 |
+| M7  | Replan              | done                                              | 2026-11-24 |
+| M8  | Analysis and export | done                                              | 2026-11-24 |
+| M9  | Ops and polish      | repo done (PR open); server and iPhone steps left |            |
 
 ## Acceptance tests
 
@@ -56,8 +58,10 @@
 
 ## Known issues
 
-- E2E tests run on Chromium with an iPhone profile, not WebKit (DECISIONS.md #7). Real-iPhone
-  check is part of M9.
+- E2E tests run on Chromium with an iPhone profile, not WebKit (DECISIONS.md #7). The
+  real-iPhone check is the checklist in `deploy/SETUP.md` step 17, still to be run.
+- Push delivery to a real iPhone is untested until the server is up (unit tests use a fake
+  sender; headless Chromium has no push service).
 
 ## Deployments
 
@@ -65,6 +69,34 @@
 | ---- | ------ | ------- | ---------- | ------ |
 
 ## Change log (newest first)
+
+### 2026-11-24 02:25 IST – M9 Ops and polish (repo side)
+
+- What:
+  - Settings: shared schema and defaults (`packages/shared/src/settings.ts`), every setting
+    read through `getSetting`, `GET`/`PATCH /api/settings` with a `settings.changed` event, and
+    More → Settings (`pages/Settings.tsx`). The block builder's purpose tags and the photo size
+    (phone and server) now come from Settings.
+  - Push: `web-push` with VAPID keys made on first use, subscribe/unsubscribe/test routes, a
+    service-worker push handler (`public/push-sw.js`), and reminders checked every minute
+    (skincare AM/PM, workout, meals, block ending, metric reminders), sent only when something
+    is still to log.
+  - Ops: `dist/cli/backup.js` (SQLite backup API + integrity check) and `dist/cli/check-db.js`;
+    `scripts/backup.sh` (encrypted rclone remote, 14 daily and 8 weekly, incremental photos),
+    `scripts/restore.sh` (restore test, `--apply` for real), `scripts/monitor.sh` (health and
+    disk, healthchecks.io pings), `deploy/crontab.example`, and `deploy/SETUP.md`.
+  - The export leaves out `push.*` settings rows.
+- Why: SPEC §6, §10 and §12 M9.
+- Decisions: DECISIONS.md #84–#88.
+- Migrations: none.
+- Checks: `pnpm check` (269 tests) and `pnpm test:e2e` (21 tests) pass; the backup, restore
+  and monitor scripts were run against a stub docker and rclone (success, pruning, a corrupt
+  backup, a missing remote, the app down).
+
+### 2026-11-24 02:05 IST – M8 merged
+
+- What: PR #9 (M8 Analysis and export) merged into `main` as `c82a95d`.
+- Why: record the merge.
 
 ### 2026-11-24 02:02 IST – M8 Analysis and export
 

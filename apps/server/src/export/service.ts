@@ -44,7 +44,10 @@ export function exportDirFor(config: Pick<Config, 'DATA_DIR'>): string {
 }
 
 function rowsOf(db: Db, table: string): Row[] {
-  return db.$client.prepare(`SELECT * FROM "${table}" ORDER BY rowid`).all() as Row[];
+  const rows = db.$client.prepare(`SELECT * FROM "${table}" ORDER BY rowid`).all() as Row[];
+  // Push keys and subscriptions are secrets for this server only (DECISIONS.md #85).
+  if (table === 'settings') return rows.filter((r) => !String(r.key).startsWith('push.'));
+  return rows;
 }
 
 function columnsOf(db: Db, table: string): string[] {

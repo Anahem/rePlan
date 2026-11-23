@@ -1,0 +1,17 @@
+# Host cron jobs (SPEC §10). Install for your own user (not root) with:
+#   crontab deploy/crontab.example
+# Times are server time; keep the server on Europe/London (deploy/SETUP.md step 4).
+SHELL=/bin/bash
+PATH=/usr/local/bin:/usr/bin:/bin
+
+# Uptime and disk check every 5 minutes.
+*/5 * * * * /srv/tracker/scripts/monitor.sh >>/srv/tracker/logs/monitor.log 2>&1
+
+# Nightly backup at 03:30.
+30 3 * * * /srv/tracker/scripts/backup.sh >>/srv/tracker/logs/backup.log 2>&1
+
+# Monthly restore test, 1st of the month at 04:30 (it fails loudly in the log).
+30 4 1 * * /srv/tracker/scripts/restore.sh >>/srv/tracker/logs/restore.log 2>&1
+
+# Keep the logs short.
+0 5 * * 0 find /srv/tracker/logs -name '*.log' -size +5M -exec truncate -s 1M {} \;

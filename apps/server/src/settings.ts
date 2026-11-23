@@ -1,31 +1,67 @@
 import {
-  DEFAULT_SWAP_PROMPTS,
-  swapPromptSettingsSchema,
+  DEFAULT_SETTINGS,
+  settingsPatchSchema,
+  userSettingsSchema,
+  type SettingKey,
+  type SettingsPatch,
   type SwapPromptSettings,
+  type UserSettings,
 } from '@replan/shared';
 import { eq } from 'drizzle-orm';
-import type { Conn } from './db/index.js';
+import type { Conn, Db } from './db/index.js';
 import { settings } from './db/schema.js';
+import { parseBody } from './errors.js';
+import { writeEvent } from './events.js';
+import type { ActionContext } from './library/service.js';
 
-/** Defaults for settings the spec names (SPEC §5, §6). Settings UI arrives in M9. */
-export const SETTING_DEFAULTS = {
-  day_end_hour: 3,
-  block_end_reminder_days: 7,
-} as const;
-
-export function getSetting<K extends keyof typeof SETTING_DEFAULTS>(
-  db: Conn,
-  key: K,
-): (typeof SETTING_DEFAULTS)[K] {
+/**
+ * A user setting (SPEC §6): the stored value when it is valid, else the default.
+ * Each setting is one row in `settings`, keyed by its name.
+ */
+export function getSetting<K extends SettingKey>(db: Conn, key: K): UserSettings[K] {
   const row = db.select().from(settings).where(eq(settings.key, key)).get();
-  return (row?.value ?? SETTING_DEFAULTS[key]) as (typeof SETTING_DEFAULTS)[K];
+  if (row === undefined) return DEFAULT_SETTINGS[key];
+  const parsed = userSettingsSchema.shape[key].safeParse(row.value);
+  return parsed.success ? (parsed.data as UserSettings[K]) : DEFAULT_SETTINGS[key];
 }
 
-/** Swap-prompt mode and threshold per kind (SPEC §5.9); Settings edits them in M9. */
+export function allSettings(db: Conn): UserSettings {
+  const out = {} as Record<SettingKey, unknown>;
+  for (const key of Object.keys(DEFAULT_SETTINGS) as SettingKey[]) out[key] = getSetting(db, key);
+  return out as UserSettings;
+}
+
+/** Swap-prompt mode and threshold per kind (SPEC §5.9). */
 export function swapPromptSettings(db: Conn): SwapPromptSettings {
-  const row = db.select().from(settings).where(eq(settings.key, 'swap_prompts')).get();
-  const parsed = swapPromptSettingsSchema.safeParse(row?.value);
-  return { ...DEFAULT_SWAP_PROMPTS, ...(parsed.success ? parsed.data : {}) };
+  return getSetting(db, 'swap_prompts');
+}
+
+/** Changes the settings sent; writes one `settings.changed` event with the old and new values. */
+export function updateSettings(db: Db, raw: unknown, ctx: ActionContext): UserSettings {
+  const patch: SettingsPatch = parseBody(settingsPatchSchema, raw);
+  return db.transaction((tx) => {
+    const changed: Record<string, { from: unknown; to: unknown }> = {};
+    for (const key of Object.keys(patch) as SettingKey[]) {
+      const value = patch[key];
+      const before = getSetting(tx, key);
+      if (JSON.stringify(before) === JSON.stringify(value)) continue;
+      tx.insert(settings)
+        .values({ key, value })
+        .onConflictDoUpdate({ target: settings.key, set: { value } })
+        .run();
+      changed[key] = { from: before, to: value };
+    }
+    if (Object.keys(changed).length > 0) {
+      writeEvent(tx, {
+        type: 'settings.changed',
+        entityType: 'settings',
+        payload: { changed },
+        tz: ctx.tz,
+        at: ctx.now,
+      });
+    }
+    return allSettings(tx);
+  });
 }
 
 /** Internal bookkeeping values kept in `settings` (not user settings). */
