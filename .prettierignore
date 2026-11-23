@@ -7,3 +7,4 @@ playwright-report
 test-results
 data
 apps/server/drizzle/meta
+apps/web/e2e/.auth

@@ -5,13 +5,20 @@ import helmet from '@fastify/helmet';
 import fastifyStatic from '@fastify/static';
 import { healthResponseSchema, type HealthResponse } from '@replan/shared';
 import Fastify, { type FastifyInstance } from 'fastify';
+import { DEFAULT_RATE_LIMITS, registerAuth, type RateLimits } from './auth/index.js';
+import type { WebAuthnLib } from './auth/webauthn.js';
 import type { Config } from './config.js';
 import type { Db } from './db/index.js';
+import { ApiError } from './errors.js';
 import { VERSION } from './version.js';
 
 export interface AppDeps {
   config: Config;
   db: Db;
+  /** Tests replace the WebAuthn verifiers and the clock, and loosen rate limits. */
+  webauthn?: WebAuthnLib;
+  rateLimits?: RateLimits;
+  now?: () => Date;
 }
 
 /** apps/web/dist, resolved from src/ or dist/. */
@@ -20,7 +27,8 @@ const DEFAULT_WEB_DIST = fileURLToPath(new URL('../../web/dist', import.meta.url
 /** Files the browser must always revalidate so a new deploy is picked up. */
 const NO_CACHE = new Set(['index.html', 'sw.js', 'registerSW.js', 'manifest.webmanifest']);
 
-export async function buildApp({ config, db }: AppDeps): Promise<FastifyInstance> {
+export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
+  const { config, db } = deps;
   const app = Fastify({
     logger: config.LOG_LEVEL === 'silent' ? false : { level: config.LOG_LEVEL },
     trustProxy: '127.0.0.1',
@@ -48,7 +56,23 @@ export async function buildApp({ config, db }: AppDeps): Promise<FastifyInstance
     crossOriginEmbedderPolicy: false,
   });
 
-  app.get('/api/health', async (): Promise<HealthResponse> => {
+  app.setErrorHandler((err, req, reply) => {
+    if (err instanceof ApiError) return reply.code(err.statusCode).send({ error: err.code });
+    const status = (err as { statusCode?: number }).statusCode ?? 500;
+    if (status >= 500) req.log.error({ err }, 'request failed');
+    return reply.send(err);
+  });
+
+  // Sessions, passkeys and the guard that protects every other /api route (SPEC §10).
+  await registerAuth(app, {
+    config,
+    db,
+    webauthn: deps.webauthn,
+    rateLimits: deps.rateLimits ?? DEFAULT_RATE_LIMITS,
+    now: deps.now,
+  });
+
+  app.get('/api/health', { config: { auth: 'public' } }, async (): Promise<HealthResponse> => {
     db.$client.prepare('SELECT 1').get();
     return healthResponseSchema.parse({
       status: 'ok',
