@@ -817,3 +817,11 @@ Amends #48 now that M5 is built.
 - The server setup, the real-iPhone test and acceptance test 18 (unreachable outside the
   tailnet) need Puneet's hands. `deploy/SETUP.md` gives each step with a check. They stay "not
   started" in `PROGRESS.md` until Puneet reports the results.
+
+### 89. Public SSH stays open — 2026-11-30 IST
+
+- Puneet's choice, changing SPEC §10 ("SSH is reachable only over Tailscale"): ufw also allows
+  OpenSSH from anywhere, so the server can be reached without Tailscale. Tailscale is only
+  required for the app.
+- SSH accepts keys only (password, keyboard-interactive and root logins are off). The app is
+  unchanged: 8080 on 127.0.0.1, HTTPS only on the tailnet with `tailscale serve`.
