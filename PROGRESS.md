@@ -2,36 +2,36 @@
 
 ## Current status
 
-- Milestone: M9 – Ops and polish (repo work done, in pull request; server steps left for Puneet)
-- Last updated: 2026-11-24 02:25 IST
-- Done this session: recorded that M8 merged; built M9's repo side: the Settings screen and
-  API (day end, block-end reminder, swap prompts, purpose tags, reminder times, photo size, AI
-  cap display), Web Push with reminders (skincare AM/PM, workout, meals, block ending, metrics),
-  backup, restore-test and monitoring scripts with cron, and `deploy/SETUP.md`, the
-  step-by-step server guide.
-- Next step: merge the M9 pull request; then Puneet follows `deploy/SETUP.md` on the VPS (server,
-  Tailscale, `.env` with the AI key, exercise seed, backups, healthchecks), runs the
-  real-iPhone checklist and acceptance test 18, and reports back.
-- Blockers: none in the repo; the rest needs Puneet at a PC.
+- Milestone: M9 – Ops and polish (merged; deployed to the VPS; iPhone checks left)
+- Last updated: 2026-11-30 02:50 IST
+- Done this session: deployed `fe5fa16` to the VPS following `deploy/SETUP.md`: Docker, code in
+  `/srv/tracker`, `.env`, app healthy, 876 exercises seeded, published on the tailnet at
+  `https://tracker.<tailnet>.ts.net` with `tailscale serve`, ufw on, monitor cron installed.
+- Next step: Puneet signs in on the iPhone (step 10), turns on notifications (16) and runs the
+  real-iPhone checklist and the outside-access test (17). Later: AI key (11), healthchecks.io
+  (13), backups and their cron jobs (14–15).
+- Blockers: none; backups are not set up yet, so there is no off-server copy of the data.
 
 ## Questions for Puneet
 
-- [ ] none yet
+- [ ] Replan needs an Anthropic API key (Console billing, separate from a Claude subscription).
+      Add it when wanted (`deploy/SETUP.md` step 11); until then Replan shows "not set up".
+- [ ] Backups (step 14) and the backup and restore-test cron jobs (step 15) are still to do.
 
 ## Milestones
 
-| #   | Milestone           | Status                                            | Completed  |
-| --- | ------------------- | ------------------------------------------------- | ---------- |
-| M0  | Scaffold            | done                                              | 2026-11-23 |
-| M1  | Auth                | done                                              | 2026-11-23 |
-| M2  | Data and library    | done                                              | 2026-11-23 |
-| M3  | Blocks              | done                                              | 2026-11-23 |
-| M4  | Today and logging   | done                                              | 2026-11-23 |
-| M5  | Time rules          | done                                              | 2026-11-24 |
-| M6  | Journal and metrics | done                                              | 2026-11-24 |
-| M7  | Replan              | done                                              | 2026-11-24 |
-| M8  | Analysis and export | done                                              | 2026-11-24 |
-| M9  | Ops and polish      | repo done (PR open); server and iPhone steps left |            |
+| #   | Milestone           | Status                       | Completed  |
+| --- | ------------------- | ---------------------------- | ---------- |
+| M0  | Scaffold            | done                         | 2026-11-23 |
+| M1  | Auth                | done                         | 2026-11-23 |
+| M2  | Data and library    | done                         | 2026-11-23 |
+| M3  | Blocks              | done                         | 2026-11-23 |
+| M4  | Today and logging   | done                         | 2026-11-23 |
+| M5  | Time rules          | done                         | 2026-11-24 |
+| M6  | Journal and metrics | done                         | 2026-11-24 |
+| M7  | Replan              | done                         | 2026-11-24 |
+| M8  | Analysis and export | done                         | 2026-11-24 |
+| M9  | Ops and polish      | deployed; iPhone checks left |            |
 
 ## Acceptance tests
 
@@ -54,7 +54,7 @@
 | 15  | Offline logging syncs once online with no duplicates                                          | passing     |
 | 16  | Export ZIP opens in Excel, correct dates, one row per set in sets.csv                         | passing     |
 | 17  | Replan refuses once monthly cost cap reached                                                  | passing     |
-| 18  | App unreachable from outside the tailnet                                                      | not started |
+| 18  | App unreachable from outside the tailnet                                                      | in progress |
 
 ## Known issues
 
@@ -65,10 +65,35 @@
 
 ## Deployments
 
-| Date | Commit | Changes | Migrations | Result |
-| ---- | ------ | ------- | ---------- | ------ |
+| Date                 | Commit    | Changes                  | Migrations          | Result                                         |
+| -------------------- | --------- | ------------------------ | ------------------- | ---------------------------------------------- |
+| 2026-11-30 02:35 IST | `fe5fa16` | First deployment (M0–M9) | all, on first start | healthy; health ok over the tailnet HTTPS name |
 
 ## Change log (newest first)
+
+### 2026-11-30 02:50 IST – M9 First deployment to the VPS
+
+- What: followed `deploy/SETUP.md` on the VPS (Ubuntu 24.04, user `anahem`, uid 1001):
+  - Step 1: time zone set to Europe/London; packages were already current; SSH already had
+    password and root logins off (`00-hardening.conf`), so no new sshd file.
+  - Step 2: Tailscale was already up; the machine is renamed `tracker` (`tailscale set`).
+    Tailscale SSH (`--ssh`) is not on; plain sshd is used over the tailnet.
+    Puneet approved Serve/HTTPS for the tailnet in the admin console.
+  - Step 3: ufw denies incoming except on `tailscale0`, and also allows OpenSSH from anywhere
+    at Puneet's request (DECISIONS.md #89). Only port 22 and the tailnet listeners are open;
+    the app's 8080 is on 127.0.0.1 and 443 is on the Tailscale address only.
+  - Steps 4–8: unattended-upgrades already on; Docker installed; read-only deploy key
+    (`~/.ssh/replan_deploy`); code in `/srv/tracker`; `.env` with ORIGIN, RP_ID and a new
+    SESSION_SECRET; `docker compose up -d --build` healthy.
+  - Step 9: `tailscale serve --bg --https=443 http://127.0.0.1:8080`; `/api/health` answers on
+    the tailnet HTTPS name.
+  - Step 12: seeded 876 exercises.
+  - Step 15 (part): cron runs `monitor.sh` and the weekly log trim; the backup and restore-test
+    lines are left out until backups exist.
+- Not done yet: AI key (11; Puneet will add it later), healthchecks.io (13; optional),
+  backups (14). iPhone steps 10, 16 and 17 are Puneet's.
+- Tests: health check on 127.0.0.1 and over the tailnet; `monitor.sh` exit 0.
+- Decisions: #89.
 
 ### 2026-11-24 02:25 IST – M9 Ops and polish (repo side)
 
