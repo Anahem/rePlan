@@ -2,14 +2,13 @@
 
 ## Current status
 
-- Milestone: M9 – Ops and polish (merged; deployed to the VPS; iPhone checks left)
-- Last updated: 2026-11-30 02:50 IST
+- Milestone: M9 – Ops and polish (merged; deployed; iPhone sign-in, push and test 18 confirmed)
+- Last updated: 2026-11-30 02:58 IST
 - Done this session: deployed `fe5fa16` to the VPS following `deploy/SETUP.md`: Docker, code in
   `/srv/tracker`, `.env`, app healthy, 876 exercises seeded, published on the tailnet at
   `https://tracker.<tailnet>.ts.net` with `tailscale serve`, ufw on, monitor cron installed.
-- Next step: Puneet signs in on the iPhone (step 10), turns on notifications (16) and runs the
-  real-iPhone checklist and the outside-access test (17). Later: AI key (11), healthchecks.io
-  (13), backups and their cron jobs (14–15).
+- Next step: Puneet runs the real-iPhone checklist (`deploy/SETUP.md` step 17) after a few days
+  of use. Later: AI key (11), healthchecks.io (13), backups and their cron jobs (14–15).
 - Blockers: none; backups are not set up yet, so there is no off-server copy of the data.
 
 ## Questions for Puneet
@@ -20,41 +19,41 @@
 
 ## Milestones
 
-| #   | Milestone           | Status                       | Completed  |
-| --- | ------------------- | ---------------------------- | ---------- |
-| M0  | Scaffold            | done                         | 2026-11-23 |
-| M1  | Auth                | done                         | 2026-11-23 |
-| M2  | Data and library    | done                         | 2026-11-23 |
-| M3  | Blocks              | done                         | 2026-11-23 |
-| M4  | Today and logging   | done                         | 2026-11-23 |
-| M5  | Time rules          | done                         | 2026-11-24 |
-| M6  | Journal and metrics | done                         | 2026-11-24 |
-| M7  | Replan              | done                         | 2026-11-24 |
-| M8  | Analysis and export | done                         | 2026-11-24 |
-| M9  | Ops and polish      | deployed; iPhone checks left |            |
+| #   | Milestone           | Status                            | Completed  |
+| --- | ------------------- | --------------------------------- | ---------- |
+| M0  | Scaffold            | done                              | 2026-11-23 |
+| M1  | Auth                | done                              | 2026-11-23 |
+| M2  | Data and library    | done                              | 2026-11-23 |
+| M3  | Blocks              | done                              | 2026-11-23 |
+| M4  | Today and logging   | done                              | 2026-11-23 |
+| M5  | Time rules          | done                              | 2026-11-24 |
+| M6  | Journal and metrics | done                              | 2026-11-24 |
+| M7  | Replan              | done                              | 2026-11-24 |
+| M8  | Analysis and export | done                              | 2026-11-24 |
+| M9  | Ops and polish      | deployed; real-use checklist left |            |
 
 ## Acceptance tests
 
-| #   | Test                                                                                          | Status      |
-| --- | --------------------------------------------------------------------------------------------- | ----------- |
-| 1   | Import rejects dosage fields with field path                                                  | passing     |
-| 2   | Import name matching suggests, saves alias, re-import matches                                 | passing     |
-| 3   | Second active workout block refused unless archived or queued                                 | passing     |
-| 4   | Log at 01:30 with day_end_hour 3 belongs to previous date                                     | passing     |
-| 5   | Unlogged slot becomes missed; inside pause becomes paused, excluded from adherence            | passing     |
-| 6   | Prefill amber from other block, blank if never logged, nothing saved until confirmed          | passing     |
-| 7   | Sets-only counts in weekly sets but not volume/PRs; warm-ups in neither                       | passing     |
-| 8   | Three total workout swaps trigger prompt; Yes creates revision effective tomorrow             | passing     |
-| 9   | Three consecutive skincare swaps trigger prompt; original resets count                        | passing     |
-| 10  | Replan unreachable locks nothing; after 202 late logs refused, corrections flagged after_lock | passing     |
-| 11  | Invalid mocked AI changes dropped and recorded in validation_errors                           | passing     |
-| 12  | Rejecting a proposal changes nothing; accepting writes linked day plans                       | passing     |
-| 13  | Uploaded photo stripped of metadata; coordinates rounded to 2 dp                              | passing     |
-| 14  | Journal post on archived block accepted inside range, refused outside                         | passing     |
-| 15  | Offline logging syncs once online with no duplicates                                          | passing     |
-| 16  | Export ZIP opens in Excel, correct dates, one row per set in sets.csv                         | passing     |
-| 17  | Replan refuses once monthly cost cap reached                                                  | passing     |
-| 18  | App unreachable from outside the tailnet                                                      | in progress |
+| #   | Test                                                                                          | Status  |
+| --- | --------------------------------------------------------------------------------------------- | ------- |
+| 1   | Import rejects dosage fields with field path                                                  | passing |
+| 2   | Import name matching suggests, saves alias, re-import matches                                 | passing |
+| 3   | Second active workout block refused unless archived or queued                                 | passing |
+| 4   | Log at 01:30 with day_end_hour 3 belongs to previous date                                     | passing |
+| 5   | Unlogged slot becomes missed; inside pause becomes paused, excluded from adherence            | passing |
+| 6   | Prefill amber from other block, blank if never logged, nothing saved until confirmed          | passing |
+| 7   | Sets-only counts in weekly sets but not volume/PRs; warm-ups in neither                       | passing |
+| 8   | Three total workout swaps trigger prompt; Yes creates revision effective tomorrow             | passing |
+| 9   | Three consecutive skincare swaps trigger prompt; original resets count                        | passing |
+| 10  | Replan unreachable locks nothing; after 202 late logs refused, corrections flagged after_lock | passing |
+| 11  | Invalid mocked AI changes dropped and recorded in validation_errors                           | passing |
+| 12  | Rejecting a proposal changes nothing; accepting writes linked day plans                       | passing |
+| 13  | Uploaded photo stripped of metadata; coordinates rounded to 2 dp                              | passing |
+| 14  | Journal post on archived block accepted inside range, refused outside                         | passing |
+| 15  | Offline logging syncs once online with no duplicates                                          | passing |
+| 16  | Export ZIP opens in Excel, correct dates, one row per set in sets.csv                         | passing |
+| 17  | Replan refuses once monthly cost cap reached                                                  | passing |
+| 18  | App unreachable from outside the tailnet                                                      | passing |
 
 ## Known issues
 
@@ -70,6 +69,14 @@
 | 2026-11-30 02:35 IST | `fe5fa16` | First deployment (M0–M9) | all, on first start | healthy; health ok over the tailnet HTTPS name |
 
 ## Change log (newest first)
+
+### 2026-11-30 02:58 IST – M9 iPhone checks after deployment
+
+- What: Puneet's results on the iPhone: passkey sign-in at `/setup` works, the 10 recovery codes
+  are saved, the app runs from the Home Screen, and a test notification arrived. With Tailscale
+  off the app does not load, so acceptance test 18 passes.
+- Left: the real-use checklist in `deploy/SETUP.md` step 17 (logging, offline sync, photo,
+  Replan, export, locked-phone notification, next-day sign-in).
 
 ### 2026-11-30 02:50 IST – M9 First deployment to the VPS
 
