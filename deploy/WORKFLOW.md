@@ -61,6 +61,8 @@ SSH is key-only, DECISIONS.md #89).
 The script ends with `deploy ok` and a row for `PROGRESS.md` → Deployments, or with
 `DEPLOY FAILED: <reason>`. Paste either one to Claude in the project, so the deployment is
 logged. What it does, and what to do when it fails, is in [`SETUP.md` → Updates](SETUP.md#updates).
+Run `docker` without `sudo` on the server: `sudo docker` leaves root-owned files in
+`~/.docker` that break the next build ([`SETUP.md` → Troubleshooting](SETUP.md#troubleshooting)).
 
 ## 4. Update the PC clone
 

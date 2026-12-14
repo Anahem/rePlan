@@ -133,6 +133,13 @@ preflight() {
   [ -f "$ROOT/.env" ] || die ".env is missing in $ROOT (deploy/SETUP.md step 7)"
   command -v docker >/dev/null || die "docker is not installed"
   docker info >/dev/null 2>&1 || die "can't reach Docker: is $(id -un) in the docker group?"
+  # A ~/.docker left owned by root (by an earlier 'sudo docker ...') makes the image build
+  # fail with "permission denied" (2026-12-14). Catch it before pulling.
+  local dcfg="${DOCKER_CONFIG:-$HOME/.docker}"
+  if [ -e "$dcfg" ] && [ -n "$(find "$dcfg" ! -user "$(id -u)" -print -quit 2>/dev/null)" ]; then
+    die "$dcfg has files not owned by $(id -un) (left by 'sudo docker'?), so the build would fail.
+    Fix once with: sudo chown -R $(id -un):$(id -gn) $dcfg   then run the deploy again"
+  fi
   local branch
   branch="$(git symbolic-ref --quiet --short HEAD || echo '(detached)')"
   [ "$branch" = main ] || die "the server is on '$branch', not main: run 'git checkout main' first"

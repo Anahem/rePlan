@@ -576,6 +576,20 @@ starts the app again. On a new server, do steps 1 to 9 and 14 first.
 | healthchecks.io says down           | `tail /srv/tracker/logs/monitor.log`                                             |
 | Backup failed email                 | `tail -50 /srv/tracker/logs/backup.log` (monthly test: `logs/restore.log`)       |
 | Deploy failed                       | `tail -80 /srv/tracker/logs/deploy.log`; see Updates → If a deploy fails         |
+| Deploy: `~/.docker` permission      | `sudo chown -R anahem:anahem /home/anahem/.docker`, then deploy again (below)    |
 | Disk filling up                     | `docker system prune` (old images); `du -sh data/*`                              |
 | Lost the passkey                    | Sign-in screen → **Use a recovery code**, then create a new passkey              |
 | Lost every passkey and code         | Ask Claude: it needs a one-off server command, and your data stays               |
+
+**Deploy fails with "permission denied" under `~/.docker`.** If `docker` was ever run with
+`sudo` as `anahem`, files in `/home/anahem/.docker` (the Docker client's config and buildx
+state) end up owned by root, and the image build stops with a permission error. The old app
+keeps running. Give the folder back to `anahem` once and deploy again:
+
+```sh
+sudo chown -R anahem:anahem /home/anahem/.docker
+/srv/tracker/scripts/deploy.sh
+```
+
+`scripts/deploy.sh` checks for this before it pulls and prints the same command. `anahem` is
+in the `docker` group, so `docker` never needs `sudo`.
