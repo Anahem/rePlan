@@ -25,6 +25,7 @@ of truth.** Never change a spec decision without Puneet's approval.
 | `apps/server`     | Fastify API; serves the built PWA; SQLite via Drizzle               |
 | `packages/shared` | zod schemas, types and pure logic (scheduling, prefill, matching …) |
 | `scripts`         | seed, backup, restore and monitor scripts                           |
+| `docs/import`     | Guides for preparing import files (skincare product library CSV)    |
 | `deploy`          | `Dockerfile`, `docker-compose.yml`, `SETUP.md`, `crontab.example`   |
 
 Pure rules (SPEC §5) go in `packages/shared` as unit-tested functions. Web and server import
