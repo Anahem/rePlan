@@ -826,7 +826,7 @@ Amends #48 now that M5 is built.
 - SSH accepts keys only (password, keyboard-interactive and root logins are off). The app is
   unchanged: 8080 on 127.0.0.1, HTTPS only on the tailnet with `tailscale serve`.
 
-### 90. One-command deploy script — 2026-12-14 IST
+### 91. One-command deploy script — 2026-12-14 IST
 
 - `scripts/deploy.sh` sits with the other host scripts (and shares `scripts/lib.sh`), not in
   `deploy/`, which holds the Docker and setup files. It needs no sudo.
@@ -847,7 +847,7 @@ Amends #48 now that M5 is built.
   thread from what Puneet pastes back, since the server can't push.
 - `.gitattributes` keeps `*.sh` at LF endings, because the repo is now also cloned on Windows.
 
-### 91. Restore-test failures alert — 2026-12-14 IST
+### 92. Restore-test failures alert — 2026-12-14 IST
 
 - `scripts/restore.sh` sends a `/fail` ping to `BACKUP_HEALTHCHECK_URL` (else
   `HEALTHCHECK_URL`) on any failure, so the monthly cron restore test emails instead of only

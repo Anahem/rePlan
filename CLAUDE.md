@@ -225,7 +225,7 @@ copy-paste commands, and the results he sends back go in `PROGRESS.md`.
 ssh -t anahem@tracker /srv/tracker/scripts/deploy.sh   # from the PC: the whole deploy
 ```
 
-`scripts/deploy.sh` (DECISIONS.md #90): refuses concurrent runs, a branch other than `main` and
+`scripts/deploy.sh` (DECISIONS.md #91): refuses concurrent runs, a branch other than `main` and
 edited tracked files; `git pull --ff-only`; builds while the old app serves; snapshots the DB to
 `data/backups/pre-deploy-<commit>.db`; restarts; waits for healthy on the new commit (from
 `/api/health`'s version); prints the `PROGRESS.md` Deployments row. `--check` only checks,

@@ -97,7 +97,7 @@
     loop. `CLAUDE.md` points to it and to the deploy script. `.gitattributes` keeps `*.sh` LF.
 - Why: Puneet asked for a single-command deploy, documented backups with a test restore,
   sudo clean-up and the PC workflow.
-- Decisions: DECISIONS.md #90, #91.
+- Decisions: DECISIONS.md #91, #92 (#90 is the import templates in PR #13).
 - Migrations: none.
 - Checks: `shellcheck` clean; the deploy script was run against a stub Docker and a local git
   remote (first deploy, rerun with nothing new, new commit with a migration and snapshot,

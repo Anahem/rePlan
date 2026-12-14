@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# One-command deploy on the VPS (deploy/SETUP.md "Updates", DECISIONS.md #90).
+# One-command deploy on the VPS (deploy/SETUP.md "Updates", DECISIONS.md #91).
 #
 #   scripts/deploy.sh            # pull main, build, snapshot, restart, health check
 #   scripts/deploy.sh --rebuild  # the same, even when the running app is already current
