@@ -3,11 +3,11 @@
 ## Current status
 
 - Milestone: M9 – Ops and polish (merged; deployed; iPhone sign-in, push and test 18 confirmed)
-- Last updated: 2026-12-14 21:50 IST
-- Done this session: faster block builder from Puneet's first real skincare block: duplicate a
-  session, copy a session or a whole day to other weekdays, library tags as tap-to-add chips,
-  and a tappable default-item list filtered by the slot's tags (DECISIONS.md #93). `7a9ffaa`
-  deployed 15:56 GMT (21:26 IST), healthy.
+- Last updated: 2026-12-14 22:15 IST
+- Done this session: `docs/COMMANDS.md`, a copy-paste command cheat sheet for Puneet (SSH,
+  git, deploy and version check, logs, iPhone refresh, troubleshooting, Claude Code, imports).
+  Before that: faster block builder (DECISIONS.md #93); `7a9ffaa` deployed 15:56 GMT
+  (21:26 IST), healthy.
 - Next step: Puneet on the server: SETUP steps 14 and 15 (backups, cron, test restore), then
   18 (remove passwordless sudo), and sends back what they print. Later: real-use checklist
   (17), AI key (11), healthchecks.io (13).
@@ -79,6 +79,21 @@
 | 2026-12-14 21:26 IST | `7a9ffaa` | M9: log deploy baa9e7c; deploy.sh `~/.docker` check (PR 16)       | none                | healthy                                        |
 
 ## Change log (newest first)
+
+### 2026-12-14 22:15 IST – M9 Command cheat sheet
+
+- What: `docs/COMMANDS.md`, one page of copy-paste commands, each marked PC (PowerShell), VPS
+  or iPhone: SSH sign-in over Tailscale, PC git (GitHub Desktop and PowerShell), deploy and
+  version check (`deploy.sh`, `--check`, `/api/health`, `docker compose ps`), docs-only pull,
+  logs and restart (`restart` vs `up -d` after `.env` changes), getting a new version on the
+  iPhone, a troubleshooting table matched to `deploy.sh`'s real messages, Claude Code on the
+  PC and the server, the two imports under More → Import, and backups and sudo removal as
+  "not set up yet" (SETUP steps 14, 15, 18). Linked from `deploy/WORKFLOW.md` and `CLAUDE.md`.
+- Why: Puneet asked for a single cheat sheet he can save and keep with the project files
+- Tests: none (docs only); commands and messages checked against `scripts/deploy.sh`,
+  `deploy/docker-compose.yml`, `/api/health` and the Import page
+- Spec deviation: none
+- Commit: M9 commit on branch `claude/project-thread-yimcwm`
 
 ### 2026-12-14 21:50 IST – M3 Faster block builder: copy sessions, tag chips, default-item list
 

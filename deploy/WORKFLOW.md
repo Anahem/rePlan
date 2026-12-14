@@ -1,7 +1,9 @@
 # Day-to-day workflow: PC, GitHub and the server
 
-How a change gets from an idea to the iPhone. Three places hold the code, and only one of
-them is where changes are made final:
+How a change gets from an idea to the iPhone. Every command in one place, marked PC or server:
+[`docs/COMMANDS.md`](../docs/COMMANDS.md).
+
+Three places hold the code, and only one of them is where changes are made final:
 
 | Place                  | Where                                      | What it is for                                                              |
 | ---------------------- | ------------------------------------------ | --------------------------------------------------------------------------- |
@@ -93,3 +95,4 @@ changes in the repo goes to a cloud thread as a patch, which opens the PR.
 | `CLAUDE.md`          | Short guide for Claude Code: commands, layout, conventions            |
 | `deploy/SETUP.md`    | Server setup, backups, cron, sudo, deploys, restores, troubleshooting |
 | `deploy/WORKFLOW.md` | This page                                                             |
+| `docs/COMMANDS.md`   | Copy-paste command cheat sheet (SSH, git, deploy, logs, Claude Code)  |
