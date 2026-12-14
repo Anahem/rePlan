@@ -3,17 +3,16 @@
 ## Current status
 
 - Milestone: M9 – Ops and polish (merged; deployed; iPhone sign-in, push and test 18 confirmed)
-- Last updated: 2026-12-14 20:58 IST
-- Done this session: one-command deploy (`scripts/deploy.sh`, run from the PC with
-  `ssh -t anahem@tracker /srv/tracker/scripts/deploy.sh`); exact copy-paste steps for backups,
-  cron and a test restore (`deploy/SETUP.md` steps 14–15); removing the passwordless sudo rule
-  (step 18); the PC / GitHub Desktop / server workflow (`deploy/WORKFLOW.md`). Not run on the
-  server yet. Also the skincare product import guide (`docs/import/skincare-products-guide.md`).
-- Next step: after this PR is merged, Puneet on the server: first deploy with the script
-  (`cd /srv/tracker && git pull --ff-only && scripts/deploy.sh`), then steps 14, 15 and 18,
-  and sends back what they print. Later: real-use checklist (17), AI key (11),
-  healthchecks.io (13).
-- Blockers: none; backups are still not set up, so there is no off-server copy of the data.
+- Last updated: 2026-12-14 21:20 IST
+- Done this session: `baa9e7c` deployed with `scripts/deploy.sh` for the first time
+  (healthy; pre-deploy snapshot `data/backups/pre-deploy-fe5fa16.db`, integrity ok). The
+  first attempt stopped at the image build on a root-owned `~/.docker`; the script now checks
+  for that and `deploy/SETUP.md` → Troubleshooting has the fix.
+- Next step: Puneet on the server: SETUP steps 14 and 15 (backups, cron, test restore), then
+  18 (remove passwordless sudo), and sends back what they print. Later: real-use checklist
+  (17), AI key (11), healthchecks.io (13).
+- Blockers: none; backups are still not set up, so there is no off-server copy of the data
+  (only the pre-deploy snapshot on the server itself).
 
 ## Questions for Puneet
 
@@ -73,11 +72,33 @@
 
 ## Deployments
 
-| Date                 | Commit    | Changes                  | Migrations          | Result                                         |
-| -------------------- | --------- | ------------------------ | ------------------- | ---------------------------------------------- |
-| 2026-11-30 02:35 IST | `fe5fa16` | First deployment (M0–M9) | all, on first start | healthy; health ok over the tailnet HTTPS name |
+| Date                 | Commit    | Changes                                                           | Migrations          | Result                                         |
+| -------------------- | --------- | ----------------------------------------------------------------- | ------------------- | ---------------------------------------------- |
+| 2026-11-30 02:35 IST | `fe5fa16` | First deployment (M0–M9)                                          | all, on first start | healthy; health ok over the tailnet HTTPS name |
+| 2026-12-14 21:15 IST | `baa9e7c` | M9: one-command deploy script, backup and sudo steps, PC workflow | none                | healthy                                        |
 
 ## Change log (newest first)
+
+### 2026-12-14 21:20 IST – M9 First scripted deploy logged; `~/.docker` permission check
+
+- What:
+  - Deployments: `baa9e7c` deployed at 21:15 IST with `scripts/deploy.sh` (Puneet's run on the
+    server). Snapshot `data/backups/pre-deploy-fe5fa16.db` checked (integrity ok, 5
+    migrations, 876 library items); no new migrations; restart, then healthy with version
+    `0.0.0+baa9e7c`; old images removed.
+  - The first attempt that day failed safely at the image build (the old app kept serving):
+    `/home/anahem/.docker` held root-owned files, left by an earlier `sudo docker` run, so the
+    build could not write there. Fixed on the server with
+    `sudo chown -R anahem:anahem /home/anahem/.docker`; the second run succeeded.
+  - `scripts/deploy.sh`: the preflight now stops, before pulling, when the Docker config folder
+    (`$DOCKER_CONFIG` or `~/.docker`) has files the user doesn't own, and prints the `chown`
+    command.
+  - `deploy/SETUP.md`: Troubleshooting row and a short section for this error;
+    `deploy/WORKFLOW.md`: run `docker` without `sudo` on the server; `CLAUDE.md` deploy note.
+- Why: log the deployment and make the failure self-explaining next time.
+- Not done yet (still on the server): SETUP steps 14, 15 (backups, cron) and 18 (sudo rule).
+- Decisions: none (a preflight check inside DECISIONS.md #91).
+- Migrations: none.
 
 ### 2026-12-14 20:58 IST – M9 Deploy script, backup steps and workflow docs
 
