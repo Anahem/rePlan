@@ -3,19 +3,26 @@
 ## Current status
 
 - Milestone: M9 – Ops and polish (merged; deployed; iPhone sign-in, push and test 18 confirmed)
-- Last updated: 2026-11-30 02:58 IST
-- Done this session: deployed `fe5fa16` to the VPS following `deploy/SETUP.md`: Docker, code in
-  `/srv/tracker`, `.env`, app healthy, 876 exercises seeded, published on the tailnet at
-  `https://tracker.<tailnet>.ts.net` with `tailscale serve`, ufw on, monitor cron installed.
-- Next step: Puneet runs the real-iPhone checklist (`deploy/SETUP.md` step 17) after a few days
-  of use. Later: AI key (11), healthchecks.io (13), backups and their cron jobs (14–15).
-- Blockers: none; backups are not set up yet, so there is no off-server copy of the data.
+- Last updated: 2026-12-14 20:58 IST
+- Done this session: one-command deploy (`scripts/deploy.sh`, run from the PC with
+  `ssh -t anahem@tracker /srv/tracker/scripts/deploy.sh`); exact copy-paste steps for backups,
+  cron and a test restore (`deploy/SETUP.md` steps 14–15); removing the passwordless sudo rule
+  (step 18); the PC / GitHub Desktop / server workflow (`deploy/WORKFLOW.md`). Not run on the
+  server yet. Also the skincare product import guide (`docs/import/skincare-products-guide.md`).
+- Next step: after this PR is merged, Puneet on the server: first deploy with the script
+  (`cd /srv/tracker && git pull --ff-only && scripts/deploy.sh`), then steps 14, 15 and 18,
+  and sends back what they print. Later: real-use checklist (17), AI key (11),
+  healthchecks.io (13).
+- Blockers: none; backups are still not set up, so there is no off-server copy of the data.
 
 ## Questions for Puneet
 
 - [ ] Replan needs an Anthropic API key (Console billing, separate from a Claude subscription).
       Add it when wanted (`deploy/SETUP.md` step 11); until then Replan shows "not set up".
 - [ ] Backups (step 14) and the backup and restore-test cron jobs (step 15) are still to do.
+      Which storage: Backblaze B2 (the worked example), another S3-compatible bucket, or the
+      PC over Tailscale?
+- [ ] Remove the passwordless sudo rule (step 18) once backups and cron work.
 
 ## Milestones
 
@@ -61,6 +68,8 @@
   real-iPhone check is the checklist in `deploy/SETUP.md` step 17, still to be run.
 - Push delivery to a real iPhone is untested until the server is up (unit tests use a fake
   sender; headless Chromium has no push service).
+- Library CSV import does not enforce the API's tag and alias limits (30 tags of ≤ 40
+  characters, 30 aliases of ≤ 120 characters); the library create and edit API does.
 
 ## Deployments
 
@@ -69,6 +78,46 @@
 | 2026-11-30 02:35 IST | `fe5fa16` | First deployment (M0–M9) | all, on first start | healthy; health ok over the tailnet HTTPS name |
 
 ## Change log (newest first)
+
+### 2026-12-14 20:58 IST – M9 Deploy script, backup steps and workflow docs
+
+- What:
+  - `scripts/deploy.sh`: one command on the server (or from the PC over SSH) that pulls `main`
+    fast-forward only, builds while the old app serves, snapshots the database to
+    `data/backups/pre-deploy-<commit>.db` (last 3 kept), restarts, waits for healthy on the new
+    commit, prunes old images and prints the Deployments row. Refuses concurrent runs, a
+    branch other than `main` and edited tracked files; safe to rerun; logs to
+    `logs/deploy.log`.
+  - `scripts/restore.sh`: a failure now sends a `/fail` healthcheck ping, so the monthly
+    restore test alerts.
+  - `deploy/SETUP.md`: steps 14–15 rewritten as exact copy-paste commands (rclone remotes
+    made with `rclone config create`, generated crypt passwords, first backup, test restore,
+    a check that the saved passwords decrypt, cron installed and run once with cron's
+    environment); new step 18 removes the passwordless sudo rule safely; Updates uses the
+    deploy script and says how to roll back; the server login is `anahem`.
+  - New `deploy/WORKFLOW.md`: PC (`G:\Claude Code\rePlan`, GitHub Desktop), GitHub and server
+    loop. `CLAUDE.md` points to it and to the deploy script. `.gitattributes` keeps `*.sh` LF.
+- Why: Puneet asked for a single-command deploy, documented backups with a test restore,
+  sudo clean-up and the PC workflow.
+- Decisions: DECISIONS.md #91, #92 (#90 is the skincare import guide, in the same PR).
+- Migrations: none.
+- Checks: `shellcheck` clean; the deploy script was run against a stub Docker and a local git
+  remote (first deploy, rerun with nothing new, new commit with a migration and snapshot,
+  build failure then rerun, unhealthy app, edited file, detached HEAD, concurrent run,
+  `--check`); the restore failure ping and the `rclone config create` and password-check
+  commands were run with rclone 1.72.0 on a local remote. Nothing was run on the VPS.
+
+### 2026-12-14 20:57 IST – M9 Skincare product import guide
+
+- What: `docs/import/skincare-products-guide.md` (columns, allowed values, tag scheme, name and
+  alias matching, pitfalls, header line and example row) for building Puneet's product list in
+  another chat. No template CSV: Puneet asked to keep only the guide (DECISIONS.md #90).
+- Checked: a six-product CSV in these columns went through `POST /api/imports/library` and
+  confirm with 6 rows new and 6 products created (temporary test, not committed). No code
+  changes.
+- Found: SPEC §4 and the importer agree on the eight columns. The CSV cannot set a product's
+  `brand` or `notes` (SPEC §3 `data`); they are edited per product in the app. The CSV path does
+  not apply the API's limits of 30 tags of at most 40 characters and 30 aliases (left as is).
 
 ### 2026-11-30 02:58 IST – M9 iPhone checks after deployment
 
