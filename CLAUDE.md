@@ -19,14 +19,15 @@ of truth.** Never change a spec decision without Puneet's approval.
 
 ## Layout
 
-| Path              | What                                                                |
-| ----------------- | ------------------------------------------------------------------- |
-| `apps/web`        | React + Vite PWA (Tailwind, React Router, TanStack Query)           |
-| `apps/server`     | Fastify API; serves the built PWA; SQLite via Drizzle               |
-| `packages/shared` | zod schemas, types and pure logic (scheduling, prefill, matching …) |
-| `scripts`         | seed, deploy, backup, restore and monitor scripts                   |
-| `docs/import`     | Guides for preparing import files (skincare product library CSV)    |
-| `deploy`          | `Dockerfile`, compose, `SETUP.md`, `WORKFLOW.md`, `crontab.example` |
+| Path               | What                                                                |
+| ------------------ | ------------------------------------------------------------------- |
+| `apps/web`         | React + Vite PWA (Tailwind, React Router, TanStack Query)           |
+| `apps/server`      | Fastify API; serves the built PWA; SQLite via Drizzle               |
+| `packages/shared`  | zod schemas, types and pure logic (scheduling, prefill, matching …) |
+| `scripts`          | seed, deploy, backup, restore and monitor scripts                   |
+| `docs/import`      | Guides for preparing import files (skincare product library CSV)    |
+| `docs/COMMANDS.md` | Puneet's copy-paste command cheat sheet (PC, VPS, iPhone)           |
+| `deploy`           | `Dockerfile`, compose, `SETUP.md`, `WORKFLOW.md`, `crontab.example` |
 
 Pure rules (SPEC §5) go in `packages/shared` as unit-tested functions. Web and server import
 `@replan/shared`; in dev, tests and Vite it resolves to the TypeScript source through the
@@ -215,7 +216,7 @@ of at least 32 characters; `RP_ID` defaults to the hostname of `ORIGIN`. `SETUP_
 setup token) is for development and tests only and is refused in production. `HOST` defaults to `127.0.0.1`; the Docker image sets `0.0.0.0`
 and compose publishes the port on the host's loopback only.
 
-## Deploy (details in `deploy/SETUP.md`, workflow in `deploy/WORKFLOW.md`)
+## Deploy (details in `deploy/SETUP.md`, workflow in `deploy/WORKFLOW.md`, commands in `docs/COMMANDS.md`)
 
 Changes reach the VPS only through GitHub: PR → merge to `main` → the server pulls (its
 deploy key is read-only; never commit on the server). Puneet also has a clone on his Windows
