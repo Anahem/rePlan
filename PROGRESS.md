@@ -3,7 +3,7 @@
 ## Current status
 
 - Milestone: M9 – Ops and polish (merged; deployed; iPhone sign-in, push and test 18 confirmed)
-- Last updated: 2026-11-30 02:58 IST
+- Last updated: 2026-12-14 20:57 IST
 - Done this session: deployed `fe5fa16` to the VPS following `deploy/SETUP.md`: Docker, code in
   `/srv/tracker`, `.env`, app healthy, 876 exercises seeded, published on the tailnet at
   `https://tracker.<tailnet>.ts.net` with `tailscale serve`, ufw on, monitor cron installed.
@@ -61,6 +61,8 @@
   real-iPhone check is the checklist in `deploy/SETUP.md` step 17, still to be run.
 - Push delivery to a real iPhone is untested until the server is up (unit tests use a fake
   sender; headless Chromium has no push service).
+- Library CSV import does not enforce the API's tag and alias limits (30 tags of ≤ 40
+  characters, 30 aliases of ≤ 120 characters); the library create and edit API does.
 
 ## Deployments
 
@@ -69,6 +71,17 @@
 | 2026-11-30 02:35 IST | `fe5fa16` | First deployment (M0–M9) | all, on first start | healthy; health ok over the tailnet HTTPS name |
 
 ## Change log (newest first)
+
+### 2026-12-14 20:57 IST – M9 Skincare product import template
+
+- What: `docs/import/skincare-products-template.csv` (six sample products in the exact library
+  CSV columns) and `docs/import/skincare-products-guide.md` (columns, allowed values, tag
+  scheme, name and alias matching, pitfalls) for building Puneet's product list in another chat.
+- Checked: the template goes through `POST /api/imports/library` and confirm with 6 rows new and
+  6 products created (temporary test, not committed). No code changes.
+- Found: SPEC §4 and the importer agree on the eight columns. The CSV cannot set a product's
+  `brand` or `notes` (SPEC §3 `data`); they are edited per product in the app. The CSV path does
+  not apply the API's limits of 30 tags of at most 40 characters and 30 aliases (left as is).
 
 ### 2026-11-30 02:58 IST – M9 iPhone checks after deployment
 

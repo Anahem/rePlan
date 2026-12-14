@@ -825,3 +825,10 @@ Amends #48 now that M5 is built.
   required for the app.
 - SSH accepts keys only (password, keyboard-interactive and root logins are off). The app is
   unchanged: 8080 on 127.0.0.1, HTTPS only on the tailnet with `tailscale serve`.
+
+### 90. Import templates live in `docs/import/` — 2026-12-14 IST
+
+- Files meant for preparing imports outside the app (template CSVs and their guides) go in
+  `docs/import/`. The first is the skincare product template for the library CSV import.
+- Its tag scheme (one product-type tag per product, actives, optional `am`/`pm`, British
+  `moisturiser`) is a suggestion for Puneet's own data, not a rule the app enforces.
