@@ -833,3 +833,35 @@ Amends #48 now that M5 is built.
   guide ends with the exact header line and an example row (Puneet, 2026-12-14).
 - Its tag scheme (one product-type tag per product, actives, optional `am`/`pm`, British
   `moisturiser`) is a suggestion for Puneet's own data, not a rule the app enforces.
+
+### 91. One-command deploy script — 2026-12-14 IST
+
+- `scripts/deploy.sh` sits with the other host scripts (and shares `scripts/lib.sh`), not in
+  `deploy/`, which holds the Docker and setup files. It needs no sudo.
+- Order: refuse on a second concurrent run (`flock`), off `main`, or with edited tracked
+  files; `git pull --ff-only`; re-run the freshly pulled copy of itself; build the image while
+  the old app serves; snapshot the database; `docker compose up -d app`; wait for Docker's
+  `healthy` and `/api/health` reporting the new commit; prune old images.
+- "What is running" comes from `/api/health`'s version (`<pkg>+<commit>`), not from the old
+  checkout, so a rerun after a failed deploy still snapshots before migrating, and a rerun
+  with nothing new does nothing.
+- Pre-deploy snapshot: `data/backups/pre-deploy-<old commit>.db`, made with the same
+  `dist/cli/backup.js` as the nightly backup, last 3 kept, only when the code changed. A
+  snapshot failure stops the deploy if the old app was healthy; if it wasn't, the deploy goes
+  on with a warning (the deploy may be the fix).
+- No automatic rollback: migrations only go forward, so going back is a documented manual
+  step (`deploy/SETUP.md` → Updates → If a deploy fails).
+- The script prints a `PROGRESS.md` Deployments row; the deployment is logged by a Claude
+  thread from what Puneet pastes back, since the server can't push.
+- `.gitattributes` keeps `*.sh` at LF endings, because the repo is now also cloned on Windows.
+
+### 92. Restore-test failures alert — 2026-12-14 IST
+
+- `scripts/restore.sh` sends a `/fail` ping to `BACKUP_HEALTHCHECK_URL` (else
+  `HEALTHCHECK_URL`) on any failure, so the monthly cron restore test emails instead of only
+  writing `logs/restore.log`. Success sends no ping, so it never hides a failed nightly backup.
+- `deploy/SETUP.md` step 14 now creates the rclone remotes with `rclone config create`
+  (B2 as the worked example, S3-compatible or SFTP as alternatives), generates the crypt
+  passwords, and adds a check that the saved passwords decrypt the backups.
+- Removing the passwordless sudo rule added at setup is `deploy/SETUP.md` step 18, done after
+  backups and cron, since only installing rclone needs sudo.
