@@ -14,6 +14,9 @@ Placeholders used below:
 
 The address of the app will be `https://tracker.<tailnet>.ts.net`.
 
+On the current server the login is `anahem` (uid 1001) and the code is in `/srv/tracker`.
+The day-to-day loop (PC, GitHub, server) is in [`WORKFLOW.md`](WORKFLOW.md).
+
 ## What you need
 
 - The VPS, ordered with Ubuntu 24.04 LTS and your SSH public key added.
@@ -251,54 +254,148 @@ the missed ping emails after the grace time.
 
 The nightly backup takes a consistent SQLite snapshot, gzips it, and copies it, together
 with any new photos, to an **encrypted** rclone remote. It keeps 14 daily and 8 weekly
-copies.
+copies. Everything below runs on the server as your own user (`anahem`), in
+`/srv/tracker`, and needs sudo only for installing rclone, so do it **before** removing the
+passwordless sudo rule (step 18).
 
-Install rclone:
-
-```sh
-sudo -v && curl -fsSL https://rclone.org/install.sh | sudo bash
-```
-
-Create the storage remote with `rclone config`. Pick one:
-
-- **Object storage (recommended).** Choose **n** (new remote), name it `tracker-store`,
-  type `s3`, and enter the provider, access key and endpoint from OVHcloud Object
-  Storage, Backblaze B2 or Cloudflare R2. Create a bucket for it, such as
-  `tracker-backups`.
-- **Your PC over Tailscale.** Run an SSH server on the PC. Choose **n**, name it
-  `tracker-store`, type `sftp`, host = the PC's Tailscale name, and use an SSH key.
-
-Then wrap it in encryption. In `rclone config`, choose **n** again:
-
-- name `tracker-crypt`, type `crypt`
-- remote `tracker-store:tracker-backups` (bucket and folder; for SFTP a path like
-  `tracker-store:/home/you/tracker-backups`)
-- filename encryption `standard`, directory name encryption `true`
-- let rclone **generate** both passwords, and save them in your password manager
-
-**Without these two passwords the backups cannot be read.** Also save a copy of
-`~/.config/rclone/rclone.conf` in the password manager.
-
-Set `BACKUP_REMOTE=tracker-crypt:` in `.env`, then run a backup and a restore test:
+**14a. Install rclone.**
 
 ```sh
-scripts/backup.sh
-scripts/restore.sh
+curl -fsSL https://rclone.org/install.sh | sudo bash
+rclone version
 ```
 
-**Check:** the backup ends with `backup ok`. The restore test prints the integrity check
-(`"integrity": ["ok"]`) and table counts, and ends with `restore test passed`.
+**Check:** it prints `rclone v1.…`.
+
+**14b. Make the storage.** Pick one and do only that block.
+
+- **Backblaze B2 (recommended: 10 GB free, no card needed to start).** On
+  [backblaze.com](https://www.backblaze.com) → B2 Cloud Storage: create a **private** bucket
+  with a unique name (such as `tracker-backups-` plus a few random letters), then
+  **Application Keys → Add a New Application Key**, allowed for that bucket only, with
+  read and write access. Copy the **keyID** and **applicationKey** (shown once). Then:
+
+  ```sh
+  read -rp 'B2 bucket name: ' BUCKET
+  read -rp 'B2 keyID: ' KEY_ID
+  read -rsp 'B2 applicationKey (hidden): ' APP_KEY; echo
+  rclone config create tracker-store b2 account="$KEY_ID" key="$APP_KEY" --non-interactive >/dev/null
+  unset KEY_ID APP_KEY
+  rclone lsd "tracker-store:$BUCKET" && echo "store ok"
+  ```
+
+- **Other S3-compatible storage** (OVHcloud Object Storage, Cloudflare R2). Create a
+  private bucket and an access key in its control panel, note the S3 endpoint URL, then:
+
+  ```sh
+  read -rp 'Bucket name: ' BUCKET
+  read -rp 'S3 endpoint URL (https://…): ' ENDPOINT
+  read -rp 'Access key ID: ' KEY_ID
+  read -rsp 'Secret access key (hidden): ' SECRET; echo
+  rclone config create tracker-store s3 provider=Other endpoint="$ENDPOINT" \
+    access_key_id="$KEY_ID" secret_access_key="$SECRET" --non-interactive >/dev/null
+  unset KEY_ID SECRET
+  rclone lsd "tracker-store:$BUCKET" && echo "store ok"
+  ```
+
+- **Your PC over Tailscale (SFTP).** Only if the PC runs an SSH server and is usually on;
+  a backup fails (and emails) on nights it is off. Run `rclone config`, choose **n**, name
+  `tracker-store`, type `sftp`, host = the PC's Tailscale name, and an SSH key. Then set
+  `BUCKET` to the folder, for example `BUCKET=/C:/tracker-backups`.
+
+**Check:** the last command prints `store ok` (an empty listing is fine).
+
+**14c. Wrap it in encryption.** In the same terminal (it uses `$BUCKET`):
+
+```sh
+P1="$(openssl rand -base64 32)"; P2="$(openssl rand -base64 32)"
+rclone config create tracker-crypt crypt remote="tracker-store:$BUCKET/tracker" \
+  filename_encryption=standard directory_name_encryption=true \
+  password="$P1" password2="$P2" --obscure --non-interactive >/dev/null
+printf '\nSAVE NOW in your password manager ("rePlan backup encryption"):\n'
+printf '  remote:    tracker-store:%s/tracker\n  password:  %s\n  password2: %s\n\n' "$BUCKET" "$P1" "$P2"
+unset P1 P2
+```
+
+Copy the three printed lines into your password manager **before** going on, and also save
+the whole of `cat ~/.config/rclone/rclone.conf` there (it also holds the storage key).
+**Without the two passwords the backups cannot be read.**
+
+**14d. Point the scripts at it.**
+
+```sh
+cd /srv/tracker
+grep -q '^BACKUP_REMOTE=' .env || echo 'BACKUP_REMOTE=' >> .env
+sed -i 's|^BACKUP_REMOTE=.*|BACKUP_REMOTE=tracker-crypt:|' .env
+grep '^BACKUP_REMOTE=' .env
+```
+
+**Check:** it prints `BACKUP_REMOTE=tracker-crypt:`.
+
+**14e. First backup and test restore.**
+
+```sh
+cd /srv/tracker
+scripts/backup.sh                  # ends with "backup ok (…)"
+scripts/restore.sh --list          # shows today's tracker-YYYY-MM-DD.db.gz under daily:
+scripts/restore.sh                 # fetches it, checks it, ends with "restore test passed"
+rclone lsf -R "tracker-store:$BUCKET/tracker" | head -5   # scrambled names: it is encrypted
+```
+
+**Check:** `backup ok`, then the restore prints `"integrity": ["ok"]`, the table counts
+(about 876 library items, plus whatever you have logged) and `restore test passed`. The
+last listing shows random-looking names, not `db/daily/…`.
+
+**14f. Prove the saved passwords work** (so a lost server doesn't mean lost backups). Paste
+the two passwords from your password manager when asked; this uses a throwaway config file:
+
+```sh
+read -rsp 'password: ' P1; echo; read -rsp 'password2: ' P2; echo
+cp ~/.config/rclone/rclone.conf /tmp/rc-test.conf
+RCLONE_CONFIG=/tmp/rc-test.conf rclone config create proof crypt \
+  remote="$(rclone config show tracker-crypt | sed -n 's/^remote = //p')" \
+  filename_encryption=standard directory_name_encryption=true \
+  password="$P1" password2="$P2" --obscure --non-interactive >/dev/null
+RCLONE_CONFIG=/tmp/rc-test.conf rclone lsf proof:db/daily
+rm -f /tmp/rc-test.conf; unset P1 P2
+```
+
+**Check:** it lists `tracker-YYYY-MM-DD.db.gz`. If it says `directory not found`, the saved
+passwords are wrong: fix the password manager entry now, while the server still works.
 
 ## 15. Cron jobs
 
+Install all the jobs (this replaces the crontab from the first deployment, which only had
+the monitor and the log trim; the old one is kept in `~/crontab.before`):
+
 ```sh
+cd /srv/tracker
+crontab -l > ~/crontab.before 2>/dev/null || true
 crontab deploy/crontab.example
-crontab -l
+crontab -l | grep -v '^#' | grep .
 ```
 
-This runs `monitor.sh` every 5 minutes, `backup.sh` at 03:30, and a restore test at 04:30
-on the 1st of each month. Logs go to `/srv/tracker/logs/`. If you cloned somewhere other
-than `/srv/tracker`, edit the paths first.
+**Check:** four jobs: `monitor.sh` every 5 minutes, `backup.sh` at 03:30, `restore.sh` at
+04:30 on the 1st of each month, and the Sunday log trim. Times are server time
+(Europe/London). Logs go to `/srv/tracker/logs/`.
+
+Now run the backup and the restore test the way cron will, with cron's bare environment,
+so a missing `PATH` or permission shows up today and not at 03:30:
+
+```sh
+env -i HOME="$HOME" SHELL=/bin/bash PATH=/usr/local/bin:/usr/bin:/bin \
+  bash -c '/srv/tracker/scripts/backup.sh >>/srv/tracker/logs/backup.log 2>&1'; echo "backup exit $?"
+env -i HOME="$HOME" SHELL=/bin/bash PATH=/usr/local/bin:/usr/bin:/bin \
+  bash -c '/srv/tracker/scripts/restore.sh >>/srv/tracker/logs/restore.log 2>&1'; echo "restore exit $?"
+tail -n 2 logs/backup.log logs/restore.log
+```
+
+**Check:** both say `exit 0`, and the logs end with `backup ok` and `restore test passed`.
+The next morning, `tail -n 3 /srv/tracker/logs/backup.log` shows the 03:30 run.
+
+A failed backup or monthly restore test sends a `/fail` ping, which emails you, once
+`HEALTHCHECK_URL` (or `BACKUP_HEALTHCHECK_URL`) is set (step 13). Without it, failures are
+only in the logs, so step 13 is worth the five minutes.
 
 ## 16. Notifications
 
@@ -332,17 +429,126 @@ ssh -o ConnectTimeout=5 ubuntu@<public-ip>   # must time out
 
 Send the results back to Claude, so they go in `PROGRESS.md`.
 
+## 18. Remove the passwordless sudo rule
+
+During the first deployment a rule was added so `sudo` didn't ask for a password. Once
+backups (14), cron (15) and the deploy script (Updates, below) work, remove it: none of them
+needs sudo, and without the rule a stolen SSH key alone can't become root.
+
+Use **two** SSH sessions to the server. In the **first**, open a root shell and leave it
+open until the end, as a way back in if anything goes wrong:
+
+```sh
+sudo -i
+```
+
+In the **second** session:
+
+```sh
+# 1. You must be in the sudo group, or you lose sudo entirely. Expect "yes".
+id -nG | grep -qw sudo && echo yes || echo "NO: stop and tell Claude"
+
+# 2. Give your user a password you know (sudo will ask for it from now on).
+#    Save it in your password manager first.
+sudo passwd "$USER"
+
+# 3. Find the rule.
+sudo grep -rn NOPASSWD /etc/sudoers /etc/sudoers.d/
+```
+
+Step 3 prints lines like `/etc/sudoers.d/<file>:1:anahem ALL=(ALL) NOPASSWD:ALL`.
+
+- If the line for your user (`anahem`) is the **only** line in its file, delete the file
+  (put the file name from step 3 in place of `<file>`):
+
+  ```sh
+  sudo rm /etc/sudoers.d/<file>
+  ```
+
+- If that file has other lines too, open it with `sudo visudo -f /etc/sudoers.d/<file>`,
+  delete only the `anahem … NOPASSWD` line, and save.
+- Leave lines for other users (such as `ubuntu`) alone. If the rule for `anahem` is in
+  `/etc/sudoers` itself, or anything looks different from the above, stop and tell Claude
+  what step 3 printed.
+
+Then check, still in the second session:
+
+```sh
+sudo visudo -c                                   # every file "parsed OK"
+sudo grep -rn NOPASSWD /etc/sudoers /etc/sudoers.d/ | grep -w "$USER" || echo "rule gone"
+sudo -k; sudo true && echo "sudo works with a password"
+/srv/tracker/scripts/deploy.sh --check           # the app still answers
+```
+
+**Check:** `parsed OK`, `rule gone`, `sudo` asked for your password and then printed
+`sudo works with a password`, and the deploy check prints `healthy`. Only now type `exit`
+in the first session.
+
+If `visudo -c` reports an error, fix it from the root shell in the first session
+(`visudo -f /etc/sudoers.d/<file>`). If both sessions are lost, the OVHcloud KVM console
+still gets you in.
+
 ## Updates
+
+Changes reach the server only through GitHub: they are merged into `main`, then the server
+pulls them (its deploy key is read-only). The whole day-to-day loop, from the PC to the
+phone, is in [`WORKFLOW.md`](WORKFLOW.md).
+
+**Deploy with one command**, from the PC (Windows Terminal or PowerShell):
+
+```powershell
+ssh -t anahem@tracker /srv/tracker/scripts/deploy.sh
+```
+
+or, when already signed in to the server, `/srv/tracker/scripts/deploy.sh`. (`tracker` is
+the server's Tailscale name; with Tailscale off on the PC, use the public IP instead.)
+
+The very first time, the server doesn't have the script yet:
+
+```sh
+cd /srv/tracker && git pull --ff-only && scripts/deploy.sh
+```
+
+`scripts/deploy.sh`:
+
+1. stops at once if another deploy is running, the server isn't on `main`, or files that
+   git tracks were edited on the server;
+2. pulls `main` from GitHub (fast-forward only) and runs the newly pulled copy of itself;
+3. builds the new image while the old app keeps serving (dependencies are installed and
+   the code is built inside Docker, so nothing is installed on the server itself);
+4. when the code changed, saves a checked snapshot of the database as
+   `data/backups/pre-deploy-<old commit>.db` (the last 3 are kept);
+5. restarts the app, which runs any new migrations, and waits until Docker reports it
+   healthy and `/api/health` reports the new commit;
+6. removes old images, then prints a ready-made row for `PROGRESS.md` → Deployments.
+
+It is safe to run again: with nothing new and a healthy app on the current commit it says
+`already up to date` and changes nothing. `--rebuild` rebuilds anyway, and `--check` only
+checks what is running. Any failure ends with `DEPLOY FAILED: <reason>` and exit code 1, and
+everything is also appended to `logs/deploy.log`. Paste the printed row (or the failure) to
+Claude so the deployment is logged in `PROGRESS.md`.
+
+**If a deploy fails.** A failed build or snapshot leaves the old app running: fix forward
+through a PR and deploy again. If the new app starts but isn't healthy, the script prints its
+last log lines. To go back to the commit that ran before (the script printed it as
+`running <old>`):
 
 ```sh
 cd /srv/tracker
-git pull
+git checkout --detach <old>
 GIT_COMMIT=$(git rev-parse --short HEAD) docker compose up -d --build
-docker compose ps
+scripts/deploy.sh --check
 ```
 
-Migrations run on start. Every deployment is logged in `PROGRESS.md` → Deployments (date,
-commit, changes, migrations, result). Tell Claude the commit and the result.
+If the old code fails on a database that a new migration already changed, put back the
+pre-deploy snapshot as well (it asks you to type `restore`):
+
+```sh
+scripts/restore.sh --file data/backups/pre-deploy-<old>.db --apply
+```
+
+Once a fix is merged, `git checkout main` and run the deploy script again. It refuses to run
+while the server is not on `main`, so this step can't be forgotten.
 
 ## Restoring for real
 
@@ -368,7 +574,8 @@ starts the app again. On a new server, do steps 1 to 9 and 14 first.
 | Address doesn't load on the phone   | Tailscale on? `tailscale serve status` on the server                             |
 | No notifications                    | Home Screen app, not Safari; iPhone Settings → Notifications → rePlan; send test |
 | healthchecks.io says down           | `tail /srv/tracker/logs/monitor.log`                                             |
-| Backup failed email                 | `tail -50 /srv/tracker/logs/backup.log`                                          |
+| Backup failed email                 | `tail -50 /srv/tracker/logs/backup.log` (monthly test: `logs/restore.log`)       |
+| Deploy failed                       | `tail -80 /srv/tracker/logs/deploy.log`; see Updates → If a deploy fails         |
 | Disk filling up                     | `docker system prune` (old images); `du -sh data/*`                              |
 | Lost the passkey                    | Sign-in screen → **Use a recovery code**, then create a new passkey              |
 | Lost every passkey and code         | Ask Claude: it needs a one-off server command, and your data stays               |

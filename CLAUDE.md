@@ -24,8 +24,8 @@ of truth.** Never change a spec decision without Puneet's approval.
 | `apps/web`        | React + Vite PWA (Tailwind, React Router, TanStack Query)           |
 | `apps/server`     | Fastify API; serves the built PWA; SQLite via Drizzle               |
 | `packages/shared` | zod schemas, types and pure logic (scheduling, prefill, matching …) |
-| `scripts`         | seed, backup, restore and monitor scripts                           |
-| `deploy`          | `Dockerfile`, `docker-compose.yml`, `SETUP.md`, `crontab.example`   |
+| `scripts`         | seed, deploy, backup, restore and monitor scripts                   |
+| `deploy`          | `Dockerfile`, compose, `SETUP.md`, `WORKFLOW.md`, `crontab.example` |
 
 Pure rules (SPEC §5) go in `packages/shared` as unit-tested functions. Web and server import
 `@replan/shared`; in dev, tests and Vite it resolves to the TypeScript source through the
@@ -213,7 +213,25 @@ of at least 32 characters; `RP_ID` defaults to the hostname of `ORIGIN`. `SETUP_
 setup token) is for development and tests only and is refused in production. `HOST` defaults to `127.0.0.1`; the Docker image sets `0.0.0.0`
 and compose publishes the port on the host's loopback only.
 
-## Deploy (details in `deploy/SETUP.md`)
+## Deploy (details in `deploy/SETUP.md`, workflow in `deploy/WORKFLOW.md`)
+
+Changes reach the VPS only through GitHub: PR → merge to `main` → the server pulls (its
+deploy key is read-only; never commit on the server). Puneet also has a clone on his Windows
+PC (`G:\Claude Code\rePlan`, GitHub Desktop) and reaches the server over SSH as `anahem`.
+This thread-side Claude can't reach the server: anything to run there is written as
+copy-paste commands, and the results he sends back go in `PROGRESS.md`.
+
+```sh
+ssh -t anahem@tracker /srv/tracker/scripts/deploy.sh   # from the PC: the whole deploy
+```
+
+`scripts/deploy.sh` (DECISIONS.md #90): refuses concurrent runs, a branch other than `main` and
+edited tracked files; `git pull --ff-only`; builds while the old app serves; snapshots the DB to
+`data/backups/pre-deploy-<commit>.db`; restarts; waits for healthy on the new commit (from
+`/api/health`'s version); prints the `PROGRESS.md` Deployments row. `--check` only checks,
+`--rebuild` forces. Log every deployment in `PROGRESS.md`.
+
+First install (done 2026-11-30):
 
 ```sh
 cd /srv/tracker
@@ -222,6 +240,8 @@ mkdir -p data && sudo chown 1000:1000 data   # container runs as uid 1000
 docker compose up -d --build       # root compose.yaml includes deploy/docker-compose.yml
 ```
 
-Updates: `git pull && docker compose up -d --build`. Log every deployment in `PROGRESS.md`.
+Backups: `scripts/backup.sh` nightly to an encrypted rclone remote (`BACKUP_REMOTE`),
+`scripts/restore.sh` monthly test (failures ping `/fail`), cron from `deploy/crontab.example`
+(SETUP steps 14–15). Shell scripts keep LF endings (`.gitattributes`).
 HTTPS is published on the tailnet with
 `tailscale serve --bg --https=443 http://127.0.0.1:8080` (never Funnel).
