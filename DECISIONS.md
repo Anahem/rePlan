@@ -865,3 +865,24 @@ Amends #48 now that M5 is built.
   passwords, and adds a check that the saved passwords decrypt the backups.
 - Removing the passwordless sudo rule added at setup is `deploy/SETUP.md` step 18, done after
   backups and cron, since only installing rclone needs sudo.
+
+### 93. Block builder copy actions and pickers — 2026-12-14 IST
+
+- The copy actions live only in the builder's form state; the stored and exported definition
+  format is unchanged (no "same as Monday" reference in the JSON). A copied day is a set of
+  independent sessions, so editing one day later never changes another.
+- **Duplicate** puts the copy right after the original, named "<name> copy" with no key, so
+  the save derives a new unique key from whatever name it ends up with (rename to PM → `pm`).
+- **Copy to other days** (one session) appends to each chosen day and keeps the session key,
+  so "AM" is the same session key every day; if that day already has the key, a new one is
+  derived. **Copy all of <day>** replaces the chosen days' sessions, with a warning naming the
+  days that lose sessions; nothing is saved until Save, so leaving the page undoes it.
+- Slot keys are kept in copies (unique within a session already).
+- Tag suggestions show as tap-to-add chips instead of a `<datalist>`, which iOS Safari only
+  shows once typing starts. Chips: the kind's library tags not yet on the slot, prefix
+  matches first, then by item count, 12 shown before "Show all".
+- The default item is picked from an inline list rather than a native `<select>`: it shows
+  each item's tags and the match count, and keeps search and "Show all (ignore tags)". Up to
+  100 items are listed; search narrows beyond that.
+- For a block where every day is the same, the "Every day" pattern stays the simplest choice;
+  the copy actions are for weekly blocks with some differences between days.

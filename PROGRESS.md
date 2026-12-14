@@ -3,11 +3,11 @@
 ## Current status
 
 - Milestone: M9 – Ops and polish (merged; deployed; iPhone sign-in, push and test 18 confirmed)
-- Last updated: 2026-12-14 21:20 IST
-- Done this session: `baa9e7c` deployed with `scripts/deploy.sh` for the first time
-  (healthy; pre-deploy snapshot `data/backups/pre-deploy-fe5fa16.db`, integrity ok). The
-  first attempt stopped at the image build on a root-owned `~/.docker`; the script now checks
-  for that and `deploy/SETUP.md` → Troubleshooting has the fix.
+- Last updated: 2026-12-14 21:50 IST
+- Done this session: faster block builder from Puneet's first real skincare block: duplicate a
+  session, copy a session or a whole day to other weekdays, library tags as tap-to-add chips,
+  and a tappable default-item list filtered by the slot's tags (DECISIONS.md #93). `7a9ffaa`
+  deployed 15:56 GMT (21:26 IST), healthy.
 - Next step: Puneet on the server: SETUP steps 14 and 15 (backups, cron, test restore), then
   18 (remove passwordless sudo), and sends back what they print. Later: real-use checklist
   (17), AI key (11), healthchecks.io (13).
@@ -76,8 +76,37 @@
 | -------------------- | --------- | ----------------------------------------------------------------- | ------------------- | ---------------------------------------------- |
 | 2026-11-30 02:35 IST | `fe5fa16` | First deployment (M0–M9)                                          | all, on first start | healthy; health ok over the tailnet HTTPS name |
 | 2026-12-14 21:15 IST | `baa9e7c` | M9: one-command deploy script, backup and sudo steps, PC workflow | none                | healthy                                        |
+| 2026-12-14 21:26 IST | `7a9ffaa` | M9: log deploy baa9e7c; deploy.sh `~/.docker` check (PR 16)       | none                | healthy                                        |
 
 ## Change log (newest first)
+
+### 2026-12-14 21:50 IST – M3 Faster block builder: copy sessions, tag chips, default-item list
+
+- What:
+  - Builder (`apps/web/src/pages/blocks/BlockBuilder.tsx`): each session has **Duplicate**
+    (a copy right below, named "<name> copy", e.g. to make PM from AM) and, in the weekly
+    pattern, **Copy to other days** (weekday toggles plus All; adds a copy to each day). Above
+    a day's sessions, **Copy all of <day> to other days** replaces the chosen days' sessions
+    with copies, and warns which days already have sessions.
+  - Tags: the slot's tag field now shows the library's tags for the block's kind as
+    tap-to-add chips (most used first, 12 then "Show all"); typing filters them, and Enter or
+    comma still adds a new tag.
+  - Default item: a tappable list (button showing the current item, then search, "Show all
+    (ignore tags)", and the items with all the slot's tags, each with its tags) instead of a
+    search box above a native select.
+  - Pure helpers in `apps/web/src/lib/builder.ts` (`duplicateSession`, `copySessionToDays`,
+    `copyDayToDays`, `daysWithSessions`, `suggestTags`).
+  - Deployments: logged `7a9ffaa` (PR 16), deployed 2026-12-14 15:56 GMT from the PC with
+    `scripts/deploy.sh`, healthy, no migrations.
+- Why: Puneet's first real skincare block took a session and its slots typed out per day, and
+  the existing tag autocomplete (a `<datalist>`) and the default select were easy to miss on
+  the iPhone. SPEC §6 already asks for "chips with autocomplete" and a default "filtered by
+  tags"; both existed, so this is a usability fix, not a missing feature.
+- Tests: `apps/web/src/lib/builder.test.ts` (8); e2e `m3-blocks.spec.ts` new builder test
+  (tag chips, filtered default list, duplicate, copy a session and a day, saved definition
+  checked through export) and the first test updated for the new default picker. All 22 e2e
+  tests pass on the iPhone 15 viewport; `pnpm check` passes.
+- Spec deviation: none. The block JSON format is unchanged (DECISIONS.md #93).
 
 ### 2026-12-14 21:20 IST – M9 First scripted deploy logged; `~/.docker` permission check
 

@@ -29,12 +29,14 @@ test('blocks: build, activate, refuse a second, queue, edit, export, archive', a
   await page.getByRole('button', { name: '+ Session on Mon' }).click();
   await page.getByLabel('Mon session 1 name').fill('Legs');
   await page.getByLabel('Mon session 1 slot 1 label').fill('Quads');
-  await page.getByLabel('Mon session 1 slot 1 tags').fill('quads');
-  await page.getByLabel('Mon session 1 slot 1 tags').press('Enter');
+  await page.getByLabel('Mon session 1 slot 1 tags', { exact: true }).fill('quads');
+  await page.getByLabel('Mon session 1 slot 1 tags', { exact: true }).press('Enter');
   await expect(page.getByRole('button', { name: 'Remove tag quads' })).toBeVisible();
+  await page.getByRole('button', { name: 'Mon session 1 slot 1 default', exact: true }).click();
   await page
-    .getByLabel('Mon session 1 slot 1 default', { exact: true })
-    .selectOption({ label: 'Leg Press' });
+    .getByRole('list', { name: 'Mon session 1 slot 1 default options' })
+    .getByRole('button', { name: /^Leg Press/ })
+    .click();
   await page.getByRole('button', { name: 'Save draft' }).click();
 
   await expect(page.getByRole('heading', { name: 'Hypertrophy E2E' })).toBeVisible();
@@ -190,4 +192,124 @@ test('import: dosage refused, misspelt name mapped to an alias', async ({ page }
   await page.getByRole('button', { name: 'Preview' }).click();
   await expect(page.getByRole('button', { name: 'Import as draft' })).toBeEnabled();
   await expect(page.getByRole('list', { name: 'Unmatched names' })).toHaveCount(0);
+});
+
+test('builder: tag chips, default item list, duplicate and copy sessions', async ({ page }) => {
+  // Own tags, so other specs' swap options and counts are unchanged.
+  const product = async (name: string, tags: string[]) => {
+    const res = await page.request.post('/api/library', {
+      headers: { origin: E2E_ORIGIN },
+      data: { kind: 'product', name, tags },
+    });
+    expect(res.ok()).toBe(true);
+    return ((await res.json()) as { id: string }).id;
+  };
+  const ids = [
+    await product('Builder Gel Wash', ['bwash', 'bgentle']),
+    await product('Builder Foam Wash', ['bwash']),
+    await product('Builder Night Cream', ['bcream']),
+  ];
+
+  await page.goto('/blocks/new?kind=skincare');
+  await page.getByLabel('Name', { exact: true }).fill('Builder Skin E2E');
+  await page.getByRole('button', { name: '+ Session on Mon' }).click();
+  await page.getByLabel('Mon session 1 name').fill('AM');
+  await page.getByLabel('Mon session 1 slot 1 label').fill('Cleanse');
+
+  // Library tags show as chips without typing; typing filters them.
+  const tagChips = page.getByRole('group', { name: 'Mon session 1 slot 1 tags from library' });
+  await expect(tagChips.getByRole('button', { name: 'Add tag bcream' })).toBeVisible();
+  await page.getByLabel('Mon session 1 slot 1 tags', { exact: true }).fill('bwa');
+  await expect(tagChips.getByRole('button', { name: 'Add tag bcream' })).toHaveCount(0);
+  await tagChips.getByRole('button', { name: 'Add tag bwash' }).click();
+  await expect(page.getByRole('button', { name: 'Remove tag bwash' })).toBeVisible();
+  await expect(page.getByLabel('Mon session 1 slot 1 tags', { exact: true })).toHaveValue('');
+
+  // The default item list holds only items with the slot's tags.
+  const defaultBtn = page.getByRole('button', {
+    name: 'Mon session 1 slot 1 default',
+    exact: true,
+  });
+  await expect(defaultBtn).toContainText('2 match');
+  await defaultBtn.click();
+  const options = page.getByRole('list', { name: 'Mon session 1 slot 1 default options' });
+  await expect(options.getByRole('button')).toHaveText([
+    /None/,
+    /Builder Foam Wash/,
+    /Builder Gel Wash/,
+  ]);
+  await options.getByRole('button', { name: /^Builder Gel Wash/ }).click();
+  await expect(options).toHaveCount(0);
+  await expect(defaultBtn).toContainText('Builder Gel Wash');
+
+  // Duplicate AM, rename the copy PM and change its default.
+  await page.getByRole('button', { name: 'Duplicate Mon session 1' }).click();
+  await page.getByLabel('Mon session 2 name').fill('PM');
+  await expect(page.getByLabel('Mon session 2 slot 1 label')).toHaveValue('Cleanse');
+  await page.getByRole('button', { name: 'Mon session 2 slot 1 default', exact: true }).click();
+  await page
+    .getByRole('list', { name: 'Mon session 2 slot 1 default options' })
+    .getByRole('button', { name: /^Builder Foam Wash/ })
+    .click();
+
+  // Copy AM alone to Tuesday, then the whole Monday to Wed–Sun.
+  await page.getByRole('button', { name: 'Copy Mon session 1 to other days' }).click();
+  await page
+    .getByRole('group', { name: 'Copy AM to' })
+    .getByRole('button', { name: 'Tue' })
+    .click();
+  await page.getByRole('button', { name: 'Copy', exact: true }).click();
+  await expect(page.getByRole('status')).toHaveText('Added a copy to Tue.');
+  await expect(page.getByRole('tab', { name: 'Tue' })).toContainText('1');
+
+  await page.getByRole('button', { name: 'Copy all of Mon to other days' }).click();
+  const dayGroup = page.getByRole('group', { name: 'Copy all of Mon to' });
+  await dayGroup.getByRole('button', { name: 'All' }).click();
+  await expect(dayGroup).toContainText('Replaces the sessions on Tue.');
+  await dayGroup.getByRole('button', { name: 'Tue' }).click();
+  await expect(dayGroup).not.toContainText('Replaces');
+  await page.getByRole('button', { name: 'Copy day' }).click();
+  for (const d of ['Wed', 'Thu', 'Fri', 'Sat', 'Sun']) {
+    await expect(page.getByRole('tab', { name: d })).toContainText('2');
+  }
+  await expect(page.getByRole('tab', { name: 'Tue' })).toContainText('1');
+
+  // A copied day is independent: editing Sunday leaves Monday alone.
+  await page.getByRole('tab', { name: 'Sun' }).click();
+  await expect(page.getByLabel('Sun session 2 name')).toHaveValue('PM');
+  await page.getByLabel('Sun session 2 name').fill('Night');
+  await page.getByRole('button', { name: 'Save draft' }).click();
+  await expect(page.getByRole('heading', { name: 'Builder Skin E2E' })).toBeVisible();
+
+  // Saved in the unchanged definition format, with keys derived from names.
+  const blockId = page.url().split('/').pop()!;
+  const res = await page.request.get(`/api/blocks/${blockId}/export`);
+  const def = (await res.json()) as {
+    schedule: { days: Record<string, { key: string; name: string; slots: unknown[] }[]> };
+  };
+  const day = (d: string) => def.schedule.days[d]!.map((s) => [s.key, s.name]);
+  expect(day('mon')).toEqual([
+    ['am', 'AM'],
+    ['pm', 'PM'],
+  ]);
+  expect(day('tue')).toEqual([['am', 'AM']]);
+  expect(day('wed')).toEqual(day('mon'));
+  expect(day('sun')).toEqual([
+    ['am', 'AM'],
+    ['night', 'Night'],
+  ]);
+  expect(def.schedule.days.mon![0]!.slots).toEqual([
+    { key: 'cleanse', label: 'Cleanse', tags: ['bwash'], default: 'Builder Gel Wash' },
+  ]);
+  expect(def.schedule.days.mon![1]!.slots).toEqual([
+    { key: 'cleanse', label: 'Cleanse', tags: ['bwash'], default: 'Builder Foam Wash' },
+  ]);
+
+  // Tidy up for the specs that follow.
+  for (const path of [
+    `/api/blocks/${blockId}/archive`,
+    ...ids.map((i) => `/api/library/${i}/archive`),
+  ]) {
+    expect((await page.request.post(path, { headers: { origin: E2E_ORIGIN } })).ok()).toBe(true);
+  }
 });

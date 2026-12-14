@@ -108,7 +108,8 @@ sessions. Elsewhere run `pnpm --filter @replan/web exec playwright install chrom
 - Today's local date for block rules comes from `todayFor` (settings `day_end_hour`, default 3,
   in `apps/server/src/settings.ts`).
 - Screens: `apps/web/src/pages/blocks/` (list, detail, builder) and `pages/ImportPage.tsx`; API
-  calls in `lib/blocks.ts`.
+  calls in `lib/blocks.ts`. Builder copy actions (duplicate, copy a session or day to other
+  days) and tag suggestions are pure helpers in `lib/builder.ts` (DECISIONS.md #93).
 - API tests use `signedInApp()` from `apps/server/src/test-helpers.ts`. The e2e file
   `m3-blocks.spec.ts` is named to run after `library.spec.ts`, which counts library items in
   the shared database.

@@ -29,6 +29,13 @@ import {
   getBlock,
   reviseBlock,
 } from '../../lib/blocks';
+import {
+  copyDayToDays,
+  copySessionToDays,
+  daysWithSessions,
+  duplicateSession,
+  suggestTags,
+} from '../../lib/builder';
 import { LIBRARY_KEY, libraryTags, listLibrary } from '../../lib/library';
 import { SETTINGS_KEY, fetchSettings, purposeTags } from '../../lib/settings';
 
@@ -191,6 +198,9 @@ const move = <T,>(list: T[], i: number, by: number): T[] => {
 const smallBtn =
   'min-h-9 min-w-9 rounded-lg bg-slate-200 px-2 text-sm dark:bg-slate-700 disabled:opacity-40';
 
+/** How many library tags show as chips before "Show all". */
+const TAG_CHIPS = 12;
+
 function TagInput({
   tags,
   onChange,
@@ -203,12 +213,12 @@ function TagInput({
   label: string;
 }) {
   const [text, setText] = useState('');
+  const [allTags, setAllTags] = useState(false);
   const known = useQuery({
     queryKey: [...LIBRARY_KEY, 'tags', itemKind],
     queryFn: () => libraryTags(itemKind),
     staleTime: 60_000,
   });
-  const listId = `tags-${itemKind}`;
   const add = (raw: string) => {
     const t = normalizeTag(raw.replace(/,/g, ''));
     if (t && !tags.includes(t)) onChange([...tags, t]);
@@ -222,6 +232,14 @@ function TagInput({
       onChange(tags.slice(0, -1));
     }
   };
+  // Library tags as tap-to-add chips: a <datalist> only shows on an iPhone
+  // once you type, so the tags were easy to miss there.
+  const { shown, total } = suggestTags(
+    known.data ?? [],
+    tags,
+    text,
+    allTags ? Number.POSITIVE_INFINITY : TAG_CHIPS,
+  );
   return (
     <div>
       <div className="mt-1 flex flex-wrap gap-1.5">
@@ -244,24 +262,45 @@ function TagInput({
       </div>
       <input
         aria-label={label}
-        list={listId}
         className={inputClass}
-        placeholder="Add a tag"
+        placeholder="Type a new tag or filter the list"
+        autoCapitalize="none"
+        autoCorrect="off"
         value={text}
-        onChange={(e) => {
-          const v = e.target.value;
-          // Picking from the datalist sets the whole value at once.
-          if (known.data?.some((k) => k.tag === v)) add(v);
-          else setText(v);
-        }}
+        onChange={(e) => setText(e.target.value)}
         onKeyDown={onKey}
         onBlur={() => text.trim() && add(text)}
       />
-      <datalist id={listId}>
-        {known.data?.map((k) => (
-          <option key={k.tag} value={k.tag} />
-        ))}
-      </datalist>
+      {total > 0 && (
+        <div
+          role="group"
+          aria-label={`${label} from library`}
+          className="mt-2 flex flex-wrap gap-1.5"
+        >
+          {shown.map((k) => (
+            <button
+              key={k.tag}
+              type="button"
+              aria-label={`Add tag ${k.tag}`}
+              // Keeps the input's blur from adding half-typed text first.
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => add(k.tag)}
+              className="min-h-8 rounded-full border border-slate-300 px-2.5 text-sm font-normal text-slate-700 active:bg-slate-100 dark:border-slate-600 dark:text-slate-200 dark:active:bg-slate-700"
+            >
+              + {k.tag} <span className="text-xs text-slate-400">{k.count}</span>
+            </button>
+          ))}
+          {total > shown.length && (
+            <button
+              type="button"
+              className="min-h-8 px-1 text-sm font-medium text-sky-600 dark:text-sky-400"
+              onClick={() => setAllTags(true)}
+            >
+              Show all {total}
+            </button>
+          )}
+        </div>
+      )}
     </div>
   );
 }
@@ -279,6 +318,7 @@ function DefaultPicker({
   onPick: (id: string, name: string) => void;
   label: string;
 }) {
+  const [open, setOpen] = useState(false);
   const [showAll, setShowAll] = useState(false);
   const [q, setQ] = useState('');
   const tags = showAll ? '' : slot.tags.join(',');
@@ -295,43 +335,163 @@ function DefaultPicker({
   });
   const options = items.data?.items ?? [];
   const current = slot.default;
+  const currentName = current ? (names[current] ?? 'Current item') : 'None';
+  const pick = (id: string, name: string) => {
+    onPick(id, name);
+    setOpen(false);
+    setQ('');
+  };
+  const row = (selected: boolean) =>
+    `flex min-h-11 w-full items-center justify-between gap-2 px-3 text-left text-base font-normal ${
+      selected ? 'bg-sky-50 text-sky-900 dark:bg-sky-950 dark:text-sky-100' : ''
+    }`;
   return (
     <div>
-      <div className="flex gap-2">
-        <input
-          type="search"
-          aria-label={`${label} search`}
-          placeholder="Search"
-          className={`${inputClass} flex-1`}
-          value={q}
-          onChange={(e) => setQ(e.target.value)}
-        />
-      </div>
-      <select
+      <button
+        type="button"
         aria-label={label}
-        className={inputClass}
-        value={current}
-        onChange={(e) => {
-          const id = e.target.value;
-          const item = options.find((o) => o.id === id);
-          onPick(id, item?.name ?? '');
-        }}
+        aria-expanded={open}
+        className={`${inputClass} flex items-center justify-between text-left font-normal`}
+        onClick={() => setOpen((o) => !o)}
       >
-        <option value="">None</option>
-        {current && !options.some((o) => o.id === current) && (
-          <option value={current}>{names[current] ?? 'Current item'}</option>
-        )}
-        {options.map((o) => (
-          <option key={o.id} value={o.id}>
-            {o.name}
-          </option>
+        <span className={current ? '' : 'text-slate-400'}>{currentName}</span>
+        <span className="text-xs text-slate-500 dark:text-slate-400">
+          {!open && items.data && slot.tags.length > 0 && `${items.data.total} match `}
+          {open ? '▴' : '▾'}
+        </span>
+      </button>
+      {open && (
+        <div className="mt-1 rounded-xl border border-slate-300 dark:border-slate-600">
+          <div className="p-2">
+            <input
+              type="search"
+              aria-label={`${label} search`}
+              placeholder="Search"
+              className={`${inputClass} !mt-0`}
+              value={q}
+              onChange={(e) => setQ(e.target.value)}
+            />
+            <label className="mt-2 flex items-center gap-2 text-xs font-normal text-slate-500 dark:text-slate-400">
+              <input
+                type="checkbox"
+                checked={showAll}
+                onChange={(e) => setShowAll(e.target.checked)}
+              />
+              Show all (ignore tags)
+              {items.data && <span>· {items.data.total} items</span>}
+            </label>
+          </div>
+          <ul
+            aria-label={`${label} options`}
+            className="max-h-72 divide-y divide-slate-200 overflow-y-auto border-t border-slate-200 dark:divide-slate-700 dark:border-slate-700"
+          >
+            <li>
+              <button
+                type="button"
+                aria-pressed={!current}
+                className={row(!current)}
+                onClick={() => pick('', '')}
+              >
+                None {!current && <span aria-hidden>✓</span>}
+              </button>
+            </li>
+            {options.map((o) => (
+              <li key={o.id}>
+                <button
+                  type="button"
+                  aria-pressed={o.id === current}
+                  className={row(o.id === current)}
+                  onClick={() => pick(o.id, o.name)}
+                >
+                  <span>
+                    {o.name}
+                    {o.tags.length > 0 && (
+                      <span className="block text-xs text-slate-500 dark:text-slate-400">
+                        {o.tags.join(', ')}
+                      </span>
+                    )}
+                  </span>
+                  {o.id === current && <span aria-hidden>✓</span>}
+                </button>
+              </li>
+            ))}
+            {items.data && options.length === 0 && (
+              <li className="px-3 py-3 text-sm font-normal text-slate-500 dark:text-slate-400">
+                No {slot.tags.length && !showAll ? 'items with these tags' : 'matches'}.
+              </li>
+            )}
+            {items.data && items.data.total > options.length && (
+              <li className="px-3 py-2 text-xs font-normal text-slate-500 dark:text-slate-400">
+                Showing {options.length} of {items.data.total}. Search to narrow.
+              </li>
+            )}
+          </ul>
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** Weekday toggles for the copy actions. */
+function DayTargets({
+  label,
+  from,
+  action,
+  note,
+  onApply,
+  onCancel,
+}: {
+  label: string;
+  from?: Weekday;
+  action: string;
+  note?: (targets: Weekday[]) => string;
+  onApply: (targets: Weekday[]) => void;
+  onCancel: () => void;
+}) {
+  const choices = WEEKDAYS.filter((d) => d !== from);
+  const [targets, setTargets] = useState<Weekday[]>([]);
+  const all = targets.length === choices.length;
+  const toggle = (d: Weekday) =>
+    setTargets((t) => (t.includes(d) ? t.filter((x) => x !== d) : [...t, d]));
+  const message = note?.(targets);
+  return (
+    <div
+      role="group"
+      aria-label={label}
+      className="space-y-2 rounded-xl border border-slate-300 p-3 dark:border-slate-600"
+    >
+      <p className="text-sm font-medium">{label}</p>
+      <div className="flex flex-wrap gap-1.5">
+        {choices.map((d) => (
+          <button
+            key={d}
+            type="button"
+            aria-pressed={targets.includes(d)}
+            className={`min-h-10 min-w-12 rounded-lg text-sm font-medium ${
+              targets.includes(d) ? 'bg-sky-600 text-white' : 'bg-slate-200 dark:bg-slate-700'
+            }`}
+            onClick={() => toggle(d)}
+          >
+            {WEEKDAY_LABELS[d]}
+          </button>
         ))}
-      </select>
-      <label className="mt-1 flex items-center gap-2 text-xs text-slate-500 dark:text-slate-400">
-        <input type="checkbox" checked={showAll} onChange={(e) => setShowAll(e.target.checked)} />
-        Show all (ignore tags)
-        {items.data && !showAll && slot.tags.length > 0 && <span>· {items.data.total} match</span>}
-      </label>
+        <button
+          type="button"
+          className="min-h-10 px-2 text-sm font-medium text-sky-600 dark:text-sky-400"
+          onClick={() => setTargets(all ? [] : choices)}
+        >
+          {all ? 'None' : 'All'}
+        </button>
+      </div>
+      {message && <p className="text-xs text-amber-700 dark:text-amber-400">{message}</p>}
+      <div className="flex gap-2">
+        <Button disabled={targets.length === 0} onClick={() => onApply(targets)}>
+          {action}
+        </Button>
+        <Button variant="secondary" onClick={onCancel}>
+          Cancel
+        </Button>
+      </div>
     </div>
   );
 }
@@ -343,6 +503,8 @@ function SessionsEditor({
   names,
   setName,
   where,
+  day,
+  onCopyToDays,
 }: {
   sessions: SessionForm[];
   onChange: (s: SessionForm[]) => void;
@@ -350,7 +512,14 @@ function SessionsEditor({
   names: Record<string, string>;
   setName: (id: string, name: string) => void;
   where: string;
+  /** Weekly pattern only: the day shown, and how to copy a session to other days. */
+  day?: Weekday;
+  onCopyToDays?: (session: SessionForm, targets: Weekday[]) => void;
 }) {
+  // The session (by form ID) whose "Copy to days" picker is open.
+  const [copying, setCopying] = useState('');
+  // Confirmation under the session last copied: which days it went to.
+  const [copied, setCopied] = useState<{ uid: string; text: string } | null>(null);
   const update = (i: number, s: SessionForm) => onChange(sessions.map((x, j) => (j === i ? s : x)));
   return (
     <div className="space-y-3">
@@ -401,6 +570,52 @@ function SessionsEditor({
                 ✕
               </button>
             </div>
+            <div className="-mt-1 flex flex-wrap gap-x-3">
+              <Button
+                variant="link"
+                aria-label={`Duplicate ${sLabel}`}
+                onClick={() => {
+                  setCopied(null);
+                  onChange(duplicateSession(sessions, i, uid));
+                }}
+              >
+                Duplicate
+              </Button>
+              {onCopyToDays && (
+                <Button
+                  variant="link"
+                  aria-label={`Copy ${sLabel} to other days`}
+                  aria-expanded={copying === s.uid}
+                  onClick={() => {
+                    setCopied(null);
+                    setCopying(copying === s.uid ? '' : s.uid);
+                  }}
+                >
+                  Copy to other days
+                </Button>
+              )}
+            </div>
+            {copied?.uid === s.uid && (
+              <p role="status" className="text-xs text-slate-500 dark:text-slate-400">
+                {copied.text}
+              </p>
+            )}
+            {onCopyToDays && copying === s.uid && (
+              <DayTargets
+                label={`Copy ${s.name || 'this session'} to`}
+                from={day}
+                action="Copy"
+                onCancel={() => setCopying('')}
+                onApply={(targets) => {
+                  onCopyToDays(s, targets);
+                  setCopying('');
+                  const list = WEEKDAYS.filter((d) => targets.includes(d))
+                    .map((d) => WEEKDAY_LABELS[d])
+                    .join(', ');
+                  setCopied({ uid: s.uid, text: `Added a copy to ${list}.` });
+                }}
+              />
+            )}
 
             <ol className="space-y-3">
               {s.slots.map((slot, j) => {
@@ -543,6 +758,7 @@ function BuilderScreen({ initial, block }: { initial: BuilderForm; block?: Block
   const [form, setForm] = useState(initial);
   const settingsQ = useQuery({ queryKey: SETTINGS_KEY, queryFn: fetchSettings, staleTime: 60_000 });
   const [day, setDay] = useState<Weekday>('mon');
+  const [copyDay, setCopyDay] = useState(false);
   const [names, setNames] = useState<Record<string, string>>(() =>
     Object.fromEntries(Object.values(block?.items ?? {}).map((i) => [i.id, i.name])),
   );
@@ -711,19 +927,53 @@ function BuilderScreen({ initial, block }: { initial: BuilderForm; block?: Block
                 className={`min-h-10 rounded-lg text-xs font-medium ${
                   day === d ? 'bg-sky-600 text-white' : 'bg-slate-200 dark:bg-slate-700'
                 }`}
-                onClick={() => setDay(d)}
+                onClick={() => {
+                  setDay(d);
+                  setCopyDay(false);
+                }}
               >
                 {WEEKDAY_LABELS[d]}
                 {dayCount(d) > 0 && <span className="block text-[10px]">{dayCount(d)}</span>}
               </button>
             ))}
           </div>
+          {form.days[day].length > 0 && (
+            <div className="mt-2">
+              {copyDay ? (
+                <DayTargets
+                  key={day}
+                  label={`Copy all of ${WEEKDAY_LABELS[day]} to`}
+                  from={day}
+                  action="Copy day"
+                  note={(targets) => {
+                    const busy = daysWithSessions(form.days, targets);
+                    return busy.length
+                      ? `Replaces the sessions on ${busy.map((d) => WEEKDAY_LABELS[d]).join(', ')}.`
+                      : '';
+                  }}
+                  onCancel={() => setCopyDay(false)}
+                  onApply={(targets) => {
+                    setForm((f) => ({ ...f, days: copyDayToDays(f.days, day, targets, uid) }));
+                    setCopyDay(false);
+                  }}
+                />
+              ) : (
+                <Button variant="link" onClick={() => setCopyDay(true)}>
+                  Copy all of {WEEKDAY_LABELS[day]} to other days
+                </Button>
+              )}
+            </div>
+          )}
           <div className="mt-3">
             <SessionsEditor
               key={day}
               where={WEEKDAY_LABELS[day]}
+              day={day}
               sessions={form.days[day]}
               onChange={(s) => set('days', { ...form.days, [day]: s })}
+              onCopyToDays={(session, targets) =>
+                setForm((f) => ({ ...f, days: copySessionToDays(f.days, session, targets, uid) }))
+              }
               itemKind={itemKind}
               names={names}
               setName={setName}
