@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import { expect, test } from '@playwright/test';
 
-// Runs after the earlier specs in the shared database, which leave workout logs
+// Runs after the earlier specs in the shared database, which leave skincare logs
 // (M4), a skincare block with missed and swapped days (M5) and a metric (M6).
 
 test('analysis: views and filters', async ({ page }) => {
@@ -13,10 +13,9 @@ test('analysis: views and filters', async ({ page }) => {
 
   await page
     .getByRole('navigation', { name: 'Views' })
-    .getByRole('button', { name: 'PRs' })
+    .getByRole('button', { name: 'Swaps' })
     .click();
-  await expect(page).toHaveURL(/view=prs/);
-  await expect(page.getByRole('region', { name: 'PRs' })).toBeVisible();
+  await expect(page).toHaveURL(/view=swaps/);
 
   await page
     .getByRole('navigation', { name: 'Views' })

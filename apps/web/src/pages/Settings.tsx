@@ -22,9 +22,7 @@ import {
 import { useOnline } from '../lib/useOnline';
 
 const KIND_LABEL: Record<BlockKind, string> = {
-  workout: 'Workout',
   skincare: 'Skincare',
-  diet: 'Diet',
 };
 
 const MODE_LABEL = { total: 'Total swaps', consecutive: 'In a row' } as const;
@@ -32,8 +30,6 @@ const MODE_LABEL = { total: 'Total swaps', consecutive: 'In a row' } as const;
 const NOTIFY: { key: Exclude<keyof NotificationSettings, 'metrics'>; label: string }[] = [
   { key: 'skincare_am', label: 'AM skincare' },
   { key: 'skincare_pm', label: 'PM skincare' },
-  { key: 'workout', label: 'Workout' },
-  { key: 'meals', label: 'Meals' },
   { key: 'block_end', label: 'Block ending' },
 ];
 
@@ -69,17 +65,6 @@ export function SettingsPage() {
         <>
           <Notifications publicKey={q.data.push.publicKey} />
           <SettingsForm initial={q.data.settings} />
-          <Section title="Replan">
-            <p className="text-sm text-slate-700 dark:text-slate-200">
-              Monthly cap £{q.data.ai.capGbp.toFixed(2)}; spent this month £
-              {q.data.ai.spentGbp.toFixed(2)}.
-              {!q.data.ai.available && ' Replan is not set up on the server (no AI key).'}
-            </p>
-            <p className="text-xs text-slate-500">
-              The cap is set on the server (AI_MONTHLY_CAP_GBP). Set a limit in the Anthropic
-              Console too.
-            </p>
-          </Section>
         </>
       )}
     </section>

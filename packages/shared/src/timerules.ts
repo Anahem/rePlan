@@ -68,7 +68,7 @@ export function adherenceCounts(logs: readonly Pick<SlotLog, 'status'>[]) {
 }
 
 // ---------------------------------------------------------------------------
-// Late logs and locking (SPEC §5.5)
+// Late logs and corrections (SPEC §5.5)
 
 export type LogKindOfWrite = 'new' | 'late' | 'correction';
 
@@ -88,11 +88,6 @@ export function writeKind(
   return date < today ? 'late' : 'new';
 }
 
-/** Late logs are refused on and before `lock_through`. */
-export function isLocked(date: string, lockThrough: string | null): boolean {
-  return lockThrough !== null && date <= lockThrough;
-}
-
 // ---------------------------------------------------------------------------
 // Default-change prompt (SPEC §5.9)
 
@@ -106,9 +101,7 @@ export const swapPromptSettingsSchema = z.record(
 export type SwapPromptSettings = Record<BlockKind, { mode: SwapPromptMode; threshold: number }>;
 
 export const DEFAULT_SWAP_PROMPTS: SwapPromptSettings = {
-  workout: { mode: 'total', threshold: 3 },
   skincare: { mode: 'consecutive', threshold: 3 },
-  diet: { mode: 'total', threshold: 3 },
 };
 
 type PromptLog = Pick<SlotLog, 'status' | 'plannedItemId' | 'actualItemId' | 'date' | 'loggedAt'>;

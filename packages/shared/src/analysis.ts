@@ -1,6 +1,6 @@
 import { z } from 'zod';
-import { BLOCK_KINDS, addDays, type BlockKind } from './block.js';
-import { workoutCounts, type LogPayload, type LogStatus } from './logging.js';
+import { BLOCK_KINDS, addDays } from './block.js';
+import type { LogPayload, LogStatus } from './logging.js';
 import { adherenceCounts, isPaused, type PauseRange } from './timerules.js';
 
 // Analysis (SPEC §9): pure functions over the current log versions.
@@ -27,16 +27,7 @@ export interface ALog {
   plannedItemId: string | null;
   actualItemId: string | null;
   status: LogStatus;
-  detailLevel: 'full' | 'sets_only';
   payload: LogPayload;
-  aiEstimate: { rating: 'on_plan' | 'partly' | 'off'; kcal_low: number; kcal_high: number } | null;
-}
-
-export interface AItem {
-  id: string;
-  name: string;
-  primaryMuscles: readonly string[];
-  perSide: boolean;
 }
 
 const LOGGED: readonly LogStatus[] = ['done', 'swapped', 'late_logged'];
@@ -93,123 +84,6 @@ export function adherence(logs: readonly ALog[]): AdherenceRow[] {
     .sort((a, b) =>
       a.week === b.week ? a.blockId.localeCompare(b.blockId) : a.week < b.week ? -1 : 1,
     );
-}
-
-// ---------------------------------------------------------------------------
-// Workout: weekly sets, volume, PRs, history
-
-export interface WeekValue {
-  week: string;
-  key: string;
-  value: number;
-}
-
-const sumBy = (rows: { week: string; key: string; value: number }[]): WeekValue[] =>
-  [...group(rows, (r) => `${r.week}|${r.key}`)]
-    .map(([, list]) => ({
-      week: list[0]!.week,
-      key: list[0]!.key,
-      value: list.reduce((s, r) => s + r.value, 0),
-    }))
-    .sort((a, b) => (a.week === b.week ? a.key.localeCompare(b.key) : a.week < b.week ? -1 : 1));
-
-/** Non-warm-up sets per primary muscle per week; sets-only logs add `set_count`. */
-export function weeklySets(logs: readonly ALog[], items: ReadonlyMap<string, AItem>): WeekValue[] {
-  const rows: WeekValue[] = [];
-  for (const l of logs) {
-    const item = l.actualItemId ? items.get(l.actualItemId) : undefined;
-    if (!item) continue;
-    const { sets } = workoutCounts(l, item.perSide);
-    if (!sets) continue;
-    const muscles = item.primaryMuscles.length ? item.primaryMuscles : ['other'];
-    for (const m of muscles) rows.push({ week: weekStart(l.date), key: m, value: sets });
-  }
-  return sumBy(rows);
-}
-
-/** Σ kg × reps of non-warm-up sets of full-detail logs, per exercise and per muscle. */
-export function volume(
-  logs: readonly ALog[],
-  items: ReadonlyMap<string, AItem>,
-): { byExercise: WeekValue[]; byMuscle: WeekValue[] } {
-  const ex: WeekValue[] = [];
-  const mu: WeekValue[] = [];
-  for (const l of logs) {
-    const item = l.actualItemId ? items.get(l.actualItemId) : undefined;
-    if (!item) continue;
-    const { volumeKg } = workoutCounts(l, item.perSide);
-    if (!volumeKg) continue;
-    const week = weekStart(l.date);
-    ex.push({ week, key: item.id, value: volumeKg });
-    for (const m of item.primaryMuscles.length ? item.primaryMuscles : ['other']) {
-      mu.push({ week, key: m, value: volumeKg });
-    }
-  }
-  return { byExercise: sumBy(ex), byMuscle: sumBy(mu) };
-}
-
-/** Epley estimated one-rep max. */
-export const epley = (kg: number, reps: number) => kg * (1 + reps / 30);
-
-export interface PrRow {
-  itemId: string;
-  heaviest: { kg: number; reps: number; date: string };
-  e1rm: { value: number; kg: number; reps: number; date: string };
-}
-
-/** Heaviest weight and best Epley 1RM per exercise, from full-detail working sets. */
-export function prs(logs: readonly ALog[]): PrRow[] {
-  const best = new Map<string, PrRow>();
-  for (const l of logs) {
-    if (!isLogged(l) || l.detailLevel !== 'full' || !l.actualItemId) continue;
-    for (const s of l.payload.sets) {
-      if (s.set_type !== 'working' || s.weight_kg == null || !s.reps) continue;
-      const kg = s.weight_kg;
-      const e = Math.round(epley(kg, s.reps) * 10) / 10;
-      const cur = best.get(l.actualItemId);
-      if (!cur) {
-        best.set(l.actualItemId, {
-          itemId: l.actualItemId,
-          heaviest: { kg, reps: s.reps, date: l.date },
-          e1rm: { value: e, kg, reps: s.reps, date: l.date },
-        });
-        continue;
-      }
-      if (kg > cur.heaviest.kg || (kg === cur.heaviest.kg && s.reps > cur.heaviest.reps)) {
-        cur.heaviest = { kg, reps: s.reps, date: l.date };
-      }
-      if (e > cur.e1rm.value) cur.e1rm = { value: e, kg, reps: s.reps, date: l.date };
-    }
-  }
-  return [...best.values()];
-}
-
-export interface HistoryPoint {
-  date: string;
-  blockId: string;
-  weightKg: number | null;
-  reps: number | null;
-  sets: number;
-}
-
-/** Top set (heaviest, then most reps) per logged session of one exercise, oldest first. */
-export function exerciseHistory(logs: readonly ALog[], itemId: string): HistoryPoint[] {
-  return logs
-    .filter((l) => isLogged(l) && l.actualItemId === itemId)
-    .map((l) => {
-      const sets = l.payload.sets.filter((s) => s.set_type !== 'warmup');
-      const top = [...sets].sort(
-        (a, b) => (b.weight_kg ?? 0) - (a.weight_kg ?? 0) || (b.reps ?? 0) - (a.reps ?? 0),
-      )[0];
-      return {
-        date: l.date,
-        blockId: l.blockId,
-        weightKg: l.detailLevel === 'full' ? (top?.weight_kg ?? null) : null,
-        reps: l.detailLevel === 'full' ? (top?.reps ?? null) : null,
-        sets: l.detailLevel === 'sets_only' ? (l.payload.set_count ?? 0) : sets.length,
-      };
-    })
-    .sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
 }
 
 // ---------------------------------------------------------------------------
@@ -339,64 +213,6 @@ export function productUsage(
 }
 
 // ---------------------------------------------------------------------------
-// Diet
-
-export interface DietStats {
-  ratings: { on_plan: number; partly: number; off: number; unrated: number };
-  /** Sum of the estimate ranges of each day's meals; days with any estimate. */
-  kcal: { date: string; low: number; high: number; meals: number }[];
-  staples: { itemId: string; name: string; days: number; of: number }[];
-  skipped: number;
-}
-
-/**
- * Diet (SPEC §9). A staple counts on a day when its name appears in a meal's
- * text that day (quick-picks add the name); `of` is the days with any meal.
- */
-export function dietStats(
-  logs: readonly ALog[],
-  staples: readonly { id: string; name: string }[],
-): DietStats {
-  const meals = logs.filter(isLogged);
-  const ratings = { on_plan: 0, partly: 0, off: 0, unrated: 0 };
-  for (const m of meals) ratings[m.aiEstimate?.rating ?? 'unrated']++;
-  const kcal = [
-    ...group(
-      meals.filter((m) => m.aiEstimate),
-      (m) => m.date,
-    ),
-  ]
-    .map(([date, list]) => ({
-      date,
-      low: list.reduce((s, m) => s + m.aiEstimate!.kcal_low, 0),
-      high: list.reduce((s, m) => s + m.aiEstimate!.kcal_high, 0),
-      meals: list.length,
-    }))
-    .sort((a, b) => (a.date < b.date ? -1 : 1));
-  const days = group(meals, (m) => m.date);
-  const lower = (s: string) => s.toLocaleLowerCase();
-  const stapleRows = staples
-    .map((s) => ({
-      itemId: s.id,
-      name: s.name,
-      days: [...days.values()].filter((list) =>
-        list.some(
-          (m) => lower(m.payload.text ?? '').includes(lower(s.name)) || m.actualItemId === s.id,
-        ),
-      ).length,
-      of: days.size,
-    }))
-    .filter((s) => s.days > 0)
-    .sort((a, b) => b.days - a.days);
-  return {
-    ratings,
-    kcal,
-    staples: stapleRows,
-    skipped: logs.filter((l) => l.status === 'skipped_intentional').length,
-  };
-}
-
-// ---------------------------------------------------------------------------
 // Metrics
 
 /** Trailing moving average over `days` calendar days (the point's day included). */
@@ -416,50 +232,6 @@ export function movingAverage(
 }
 
 // ---------------------------------------------------------------------------
-// Replan
-
-export interface ReplanStatsInput {
-  requests: { sentAt: string; costGbp: number | null; status: string }[];
-  proposals: {
-    kind: BlockKind;
-    status: 'pending' | 'accepted' | 'edited' | 'rejected';
-    changeIds: string[];
-    decision: { accepted?: string[]; edited?: { change_id: string }[]; action?: string } | null;
-  }[];
-}
-
-/** Requests per week, cost per month, and what happened to the proposed changes per kind. */
-export function replanStats({ requests, proposals }: ReplanStatsInput) {
-  const perWeek = [...group(requests, (r) => weekStart(r.sentAt.slice(0, 10)))]
-    .map(([week, list]) => ({ week, count: list.length }))
-    .sort((a, b) => (a.week < b.week ? -1 : 1));
-  const costPerMonth = [...group(requests, (r) => r.sentAt.slice(0, 7))]
-    .map(([month, list]) => ({
-      month,
-      gbp: Math.round(list.reduce((s, r) => s + (r.costGbp ?? 0), 0) * 10_000) / 10_000,
-    }))
-    .sort((a, b) => (a.month < b.month ? -1 : 1));
-  const changes = BLOCK_KINDS.map((kind) => {
-    const c = { kind, accepted: 0, edited: 0, rejected: 0, pending: 0 };
-    for (const p of proposals.filter((x) => x.kind === kind)) {
-      if (p.status === 'pending') {
-        c.pending += p.changeIds.length;
-        continue;
-      }
-      const accepted = new Set(p.decision?.accepted ?? []);
-      const edited = new Set((p.decision?.edited ?? []).map((e) => e.change_id));
-      for (const id of p.changeIds) {
-        if (edited.has(id) && accepted.has(id)) c.edited++;
-        else if (accepted.has(id)) c.accepted++;
-        else c.rejected++;
-      }
-    }
-    return c;
-  });
-  return { perWeek, costPerMonth, changes };
-}
-
-// ---------------------------------------------------------------------------
 // API shapes
 
 export const analysisQuerySchema = z.object({
@@ -469,8 +241,6 @@ export const analysisQuerySchema = z.object({
   purpose_tag: z.string().min(1).optional(),
 });
 export type AnalysisQuery = z.infer<typeof analysisQuerySchema>;
-
-const weekValue = z.object({ week: z.string(), key: z.string(), value: z.number() });
 
 export const analysisBlockSchema = z.object({
   id: z.string(),
@@ -504,16 +274,6 @@ export const analysisResponseSchema = z.object({
       rate: z.number().nullable(),
     }),
   ),
-  weeklySets: z.array(weekValue),
-  volume: z.object({ byExercise: z.array(weekValue), byMuscle: z.array(weekValue) }),
-  prs: z.array(
-    z.object({
-      itemId: z.string(),
-      heaviest: z.object({ kg: z.number(), reps: z.number(), date: z.string() }),
-      e1rm: z.object({ value: z.number(), kg: z.number(), reps: z.number(), date: z.string() }),
-    }),
-  ),
-  exercises: z.array(z.object({ id: z.string(), name: z.string(), sessions: z.number() })),
   swaps: z.object({
     pairs: z.array(
       z.object({
@@ -554,21 +314,6 @@ export const analysisResponseSchema = z.object({
     usage: z.array(z.object({ itemId: z.string(), count: z.number() })),
     newProducts: z.array(z.object({ itemId: z.string(), firstDate: z.string() })),
   }),
-  diet: z.object({
-    ratings: z.object({
-      on_plan: z.number(),
-      partly: z.number(),
-      off: z.number(),
-      unrated: z.number(),
-    }),
-    kcal: z.array(
-      z.object({ date: z.string(), low: z.number(), high: z.number(), meals: z.number() }),
-    ),
-    staples: z.array(
-      z.object({ itemId: z.string(), name: z.string(), days: z.number(), of: z.number() }),
-    ),
-    skipped: z.number(),
-  }),
   metrics: z.array(
     z.object({
       id: z.string(),
@@ -581,36 +326,8 @@ export const analysisResponseSchema = z.object({
       average: z.array(z.object({ date: z.string(), value: z.number() })),
     }),
   ),
-  replan: z.object({
-    perWeek: z.array(z.object({ week: z.string(), count: z.number() })),
-    costPerMonth: z.array(z.object({ month: z.string(), gbp: z.number() })),
-    changes: z.array(
-      z.object({
-        kind: z.enum(BLOCK_KINDS),
-        accepted: z.number(),
-        edited: z.number(),
-        rejected: z.number(),
-        pending: z.number(),
-      }),
-    ),
-  }),
 });
 export type AnalysisResponse = z.infer<typeof analysisResponseSchema>;
-
-export const exerciseHistoryResponseSchema = z.object({
-  item: z.object({ id: z.string(), name: z.string() }),
-  points: z.array(
-    z.object({
-      date: z.string(),
-      blockId: z.string(),
-      blockName: z.string(),
-      weightKg: z.number().nullable(),
-      reps: z.number().nullable(),
-      sets: z.number(),
-    }),
-  ),
-});
-export type ExerciseHistoryResponse = z.infer<typeof exerciseHistoryResponseSchema>;
 
 export const comparisonResponseSchema = z.object({
   blocks: z.array(
@@ -620,8 +337,6 @@ export const comparisonResponseSchema = z.object({
       planned: z.number(),
       skipped: z.number(),
       missed: z.number(),
-      weeklySets: z.number(),
-      volumeKg: z.number(),
       swaps: z.number(),
       swapRate: z.number().nullable(),
       metrics: z.array(

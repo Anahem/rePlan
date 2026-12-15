@@ -43,7 +43,6 @@ export default defineConfig({
       LOG_LEVEL: 'warn',
       ORIGIN: E2E_ORIGIN,
       SETUP_TOKEN: E2E_SETUP_TOKEN,
-      AI_MOCK: '1',
     },
   },
 });

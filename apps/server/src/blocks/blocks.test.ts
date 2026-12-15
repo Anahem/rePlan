@@ -17,9 +17,9 @@ async function item(kind: string, name: string, tags: string[], aliases: string[
 beforeEach(async () => {
   t = await signedInApp(NOV23);
   ids = {
-    legPress: await item('exercise', 'Leg Press', ['quads', 'compound']),
-    rdl: await item('exercise', 'Romanian Deadlift', ['hamstrings']),
-    bss: await item('exercise', 'Bulgarian Split Squat', ['quads']),
+    hydrating: await item('product', 'Hydrating Serum', ['serum', 'hydrating']),
+    retinal: await item('product', 'Retinal 0.1%', ['retinoid']),
+    niacinamide: await item('product', 'Niacinamide Serum', ['serum']),
     cleanser: await item('product', 'Gel Cleanser', ['cleanser']),
   };
 });
@@ -29,29 +29,29 @@ afterEach(() => t.close());
 function example(byId: boolean, over: Partial<BlockDefinitionInput> = {}): BlockDefinitionInput {
   return {
     schema_version: 1,
-    kind: 'workout',
-    name: 'Hypertrophy Jan–Mar',
-    purpose_tag: 'hypertrophy',
+    kind: 'skincare',
+    name: 'Barrier repair Jan–Mar',
+    purpose_tag: 'barrier repair',
     duration: { weeks: 10 },
     schedule: {
       pattern: 'weekly',
       days: {
         mon: [
           {
-            key: 'legs',
-            name: 'Legs',
+            key: 'pm',
+            name: 'PM',
             slots: [
               {
-                key: 'quads',
-                label: 'Quads',
-                tags: ['quads', 'compound'],
-                default: byId ? ids.legPress : 'Leg Press',
+                key: 'serum',
+                label: 'Serum',
+                tags: ['serum', 'hydrating'],
+                default: byId ? ids.hydrating : 'Hydrating Serum',
               },
               {
-                key: 'hams',
-                label: 'Hamstrings',
-                tags: ['hamstrings'],
-                default: byId ? ids.rdl : 'Romanian Deadlift',
+                key: 'treat',
+                label: 'Treatment',
+                tags: ['retinoid'],
+                default: byId ? ids.retinal : 'Retinal 0.1%',
               },
             ],
           },
@@ -64,7 +64,7 @@ function example(byId: boolean, over: Partial<BlockDefinitionInput> = {}): Block
         sun: [],
       },
     },
-    rules: ['No legs on two consecutive days'],
+    rules: ['No retinoid and exfoliant the same night'],
     ...over,
   };
 }
@@ -88,33 +88,28 @@ describe('builder and revisions', () => {
     const b = await draft();
     expect(b).toMatchObject({
       status: 'draft',
-      kind: 'workout',
-      name: 'Hypertrophy Jan–Mar',
+      kind: 'skincare',
+      name: 'Barrier repair Jan–Mar',
       latestVersion: 1,
       version: 1,
     });
     expect(b.revisions).toMatchObject([
       { version: 1, reason: 'build', effectiveFrom: '2026-11-23' },
     ]);
-    expect(b.items[ids.legPress!]).toMatchObject({ name: 'Leg Press' });
+    expect(b.items[ids.hydrating!]).toMatchObject({ name: 'Hydrating Serum' });
     expect(eventTypes()).toEqual(['block.created']);
   });
 
-  it('rejects unknown items, wrong kinds and dosage with paths', async () => {
+  it('rejects unknown items and dosage with paths', async () => {
     const bad = example(true);
     (
       bad.schedule as { days: { mon: { slots: { default?: string }[] }[] } }
-    ).days.mon[0]!.slots[0]!.default = ids.cleanser;
+    ).days.mon[0]!.slots[0]!.default = 'no-such-item';
     const res = await t.call('POST', '/api/blocks', { definition: bad });
     expect(res.statusCode).toBe(400);
     expect(res.json()).toMatchObject({
       error: 'invalid_definition',
-      issues: [
-        {
-          path: 'schedule.days.mon.0.slots.0.default',
-          message: '"Gel Cleanser" is not a exercise',
-        },
-      ],
+      issues: [{ path: 'schedule.days.mon.0.slots.0.default' }],
     });
     const dosage = await t.call('POST', '/api/blocks', {
       definition: { ...example(true), sets: 3 },
@@ -124,10 +119,10 @@ describe('builder and revisions', () => {
 
   it('editing makes a new revision effective today; identical saves do nothing', async () => {
     const b = await draft();
-    const def = example(true, { name: 'Hypertrophy v2' });
+    const def = example(true, { name: 'Barrier repair v2' });
     const res = await t.call('PUT', `/api/blocks/${b.id}/definition`, { definition: def });
     const after = blockDetailSchema.parse(res.json());
-    expect(after).toMatchObject({ name: 'Hypertrophy v2', latestVersion: 2 });
+    expect(after).toMatchObject({ name: 'Barrier repair v2', latestVersion: 2 });
     expect(after.revisions.map((r) => [r.version, r.reason])).toEqual([
       [2, 'edit'],
       [1, 'build'],
@@ -136,13 +131,13 @@ describe('builder and revisions', () => {
     expect((await t.call('GET', `/api/blocks/${b.id}`)).json().latestVersion).toBe(2);
     // Old revisions stay readable.
     expect((await t.call('GET', `/api/blocks/${b.id}?version=1`)).json().definition.name).toBe(
-      'Hypertrophy Jan–Mar',
+      'Barrier repair Jan–Mar',
     );
   });
 
   it('resolves merged items to the survivor', async () => {
-    const dupe = await item('exercise', 'Leg press machine', ['quads', 'compound']);
-    await t.call('POST', '/api/library/merge', { sourceId: dupe, targetId: ids.legPress });
+    const dupe = await item('product', 'Hydrating serum (old)', ['serum', 'hydrating']);
+    await t.call('POST', '/api/library/merge', { sourceId: dupe, targetId: ids.hydrating });
     const def = example(true);
     (
       def.schedule as { days: { mon: { slots: { default?: string }[] }[] } }
@@ -150,7 +145,7 @@ describe('builder and revisions', () => {
     const b = blockDetailSchema.parse(
       (await t.call('POST', '/api/blocks', { definition: def })).json(),
     );
-    expect(Object.keys(b.items)).toContain(ids.legPress);
+    expect(Object.keys(b.items)).toContain(ids.hydrating);
   });
 });
 
@@ -163,14 +158,14 @@ describe('lifecycle (SPEC §5.2)', () => {
       startDate: '2026-11-30',
       endDate: '2027-02-07',
     });
-    const today = await draft({ duration: { open_ended: true }, kind: 'workout' });
+    const today = await draft({ duration: { open_ended: true }, kind: 'skincare' });
     expect((await t.call('POST', `/api/blocks/${today.id}/activate`, {})).statusCode).toBe(409);
   });
 
-  it('acceptance 3: a second active workout block is refused unless the first is archived or the new one is queued', async () => {
+  it('acceptance 3: a second active skincare block is refused unless the first is archived or the new one is queued', async () => {
     const first = await draft();
     await t.call('POST', `/api/blocks/${first.id}/activate`, {});
-    const second = await draft({ name: 'Strength' });
+    const second = await draft({ name: 'Calm skin' });
 
     const refused = await t.call('POST', `/api/blocks/${second.id}/activate`, {});
     expect(refused.statusCode).toBe(409);
@@ -188,30 +183,6 @@ describe('lifecycle (SPEC §5.2)', () => {
       startDate: '2026-11-24',
     });
 
-    // A different kind is independent.
-    const skin = await t.call('POST', '/api/blocks', {
-      definition: {
-        schema_version: 1,
-        kind: 'skincare',
-        name: 'PM routine',
-        duration: { open_ended: true },
-        schedule: {
-          pattern: 'daily',
-          sessions: [
-            {
-              key: 'pm',
-              name: 'PM',
-              slots: [
-                { key: 'cleanse', label: 'Cleanse', tags: ['cleanser'], default: ids.cleanser },
-              ],
-            },
-          ],
-        },
-      },
-    });
-    expect((await t.call('POST', `/api/blocks/${skin.json().id}/activate`, {})).statusCode).toBe(
-      200,
-    );
     expect(eventTypes()).toContain('block.queued');
   });
 
@@ -271,7 +242,7 @@ describe('lifecycle (SPEC §5.2)', () => {
     );
     expect(fromOriginal).toMatchObject({
       status: 'draft',
-      name: 'Hypertrophy Jan–Mar',
+      name: 'Barrier repair Jan–Mar',
       originBlockId: b.id,
     });
     expect(fromOriginal.revisions[0]!.reason).toBe('rerun');
@@ -317,20 +288,20 @@ describe('import and export (SPEC §4)', () => {
     const def = example(false) as unknown as {
       schedule: { days: { mon: { slots: Record<string, unknown>[] }[] } };
     };
-    def.schedule.days.mon[0]!.slots[0]!.default = '  bulgarian   split SQAUT ';
-    def.schedule.days.mon[0]!.slots[0]!.tags = ['quads'];
+    def.schedule.days.mon[0]!.slots[0]!.default = '  niacinamde   SERUM ';
+    def.schedule.days.mon[0]!.slots[0]!.tags = ['serum'];
     const p = await preview(def);
     expect(p.valid).toBe(true);
     expect(p.unmatched).toHaveLength(1);
     expect(p.unmatched[0]).toMatchObject({
-      name: 'bulgarian   split SQAUT',
+      name: 'niacinamde   SERUM',
       paths: ['schedule.days.mon.0.slots.0.default'],
     });
     expect(p.unmatched[0]!.suggestions[0]).toMatchObject({
-      name: 'Bulgarian Split Squat',
-      id: ids.bss,
+      name: 'Niacinamide Serum',
+      id: ids.niacinamide,
     });
-    expect(p.matched['Romanian Deadlift']).toMatchObject({ id: ids.rdl });
+    expect(p.matched['Retinal 0.1%']).toMatchObject({ id: ids.retinal });
 
     // Confirming without a fix is refused.
     expect((await t.call('POST', `/api/imports/${p.importId}/confirm`, {})).json().error).toBe(
@@ -338,7 +309,7 @@ describe('import and export (SPEC §4)', () => {
     );
 
     const done = await t.call('POST', `/api/imports/${p.importId}/confirm`, {
-      fixes: { 'bulgarian   split SQAUT': { action: 'map', itemId: ids.bss } },
+      fixes: { 'niacinamde   SERUM': { action: 'map', itemId: ids.niacinamide } },
     });
     expect(done.statusCode, done.body).toBe(200);
     const block = blockDetailSchema.parse(
@@ -346,18 +317,18 @@ describe('import and export (SPEC §4)', () => {
     );
     expect(block).toMatchObject({ status: 'draft' });
     expect(block.revisions[0]).toMatchObject({ version: 1, reason: 'import' });
-    expect(Object.keys(block.items)).toEqual([ids.bss, ids.rdl]);
+    expect(Object.keys(block.items)).toEqual([ids.niacinamide, ids.retinal]);
 
-    const bss = t.db
+    const niacinamide = t.db
       .select()
       .from(libraryItems)
       .all()
-      .find((i) => i.id === ids.bss)!;
-    expect(bss.aliases).toEqual(['bulgarian split SQAUT']);
+      .find((i) => i.id === ids.niacinamide)!;
+    expect(niacinamide.aliases).toEqual(['niacinamde SERUM']);
 
     const again = await preview(def);
     expect(again.unmatched).toEqual([]);
-    expect(again.matched['bulgarian   split SQAUT']).toMatchObject({ id: ids.bss });
+    expect(again.matched['niacinamde   SERUM']).toMatchObject({ id: ids.niacinamide });
     expect(eventTypes()).toEqual([
       'import.previewed',
       'block.created',
@@ -371,15 +342,15 @@ describe('import and export (SPEC §4)', () => {
       schedule: { days: { mon: { slots: Record<string, unknown>[] }[] } };
     };
     def.schedule.days.mon[0]!.slots.push({
-      key: 'calves',
-      label: 'Calves',
-      tags: ['calves'],
-      default: 'Seated Calf Raise',
+      key: 'spf',
+      label: 'SPF',
+      tags: ['spf'],
+      default: 'Mineral Sunscreen',
     });
-    def.schedule.days.mon[0]!.slots[1]!.tags = ['hamstrings', 'machine'];
+    def.schedule.days.mon[0]!.slots[1]!.tags = ['retinoid', 'mineral'];
     const p = await preview(def);
-    expect(p.unmatched.map((u) => u.name)).toEqual(['Seated Calf Raise']);
-    expect(p.unmatched[0]!.tags).toEqual(['calves']);
+    expect(p.unmatched.map((u) => u.name)).toEqual(['Mineral Sunscreen']);
+    expect(p.unmatched[0]!.tags).toEqual(['spf']);
     expect(p.warnings.map((w) => w.path)).toEqual([
       'schedule.days.mon.0.slots.1.tags',
       'schedule.days.mon.0.slots.1.default',
@@ -387,11 +358,9 @@ describe('import and export (SPEC §4)', () => {
     ]);
     const done = await t.call('POST', `/api/imports/${p.importId}/confirm`, {
       fixes: {
-        'Seated Calf Raise': {
+        'Mineral Sunscreen': {
           action: 'create',
-          tags: ['calves', 'machine'],
-          log_type: 'weight_reps',
-          per_side: false,
+          tags: ['spf', 'mineral'],
         },
       },
     });
@@ -400,11 +369,11 @@ describe('import and export (SPEC §4)', () => {
       .select()
       .from(libraryItems)
       .all()
-      .find((i) => i.name === 'Seated Calf Raise')!;
+      .find((i) => i.name === 'Mineral Sunscreen')!;
     expect(created).toMatchObject({
       source: 'import',
-      kind: 'exercise',
-      tags: ['calves', 'machine'],
+      kind: 'product',
+      tags: ['mineral', 'spf'],
     });
   });
 
@@ -426,10 +395,10 @@ describe('import and export (SPEC §4)', () => {
     const res = await t.call('GET', `/api/blocks/${b.id}/export?version=1`);
     expect(res.headers['content-disposition']).toBe('attachment; filename="v2-v1.json"');
     const exported = res.json();
-    expect(exported.name).toBe('Hypertrophy Jan–Mar');
+    expect(exported.name).toBe('Barrier repair Jan–Mar');
     expect(exported.schedule.days.mon[0].slots.map((s: { default: string }) => s.default)).toEqual([
-      'Leg Press',
-      'Romanian Deadlift',
+      'Hydrating Serum',
+      'Retinal 0.1%',
     ]);
 
     const p = await preview(res.body);
@@ -443,11 +412,11 @@ describe('import and export (SPEC §4)', () => {
 describe('library CSV import', () => {
   it('previews new, existing and invalid rows, then creates only the new ones', async () => {
     const csv = [
-      'name,kind,tags,aliases,log_type,per_side,equipment,primary_muscles',
-      'Walking Lunge,exercise,quads;single-leg,,weight_reps,true,dumbbell,quadriceps',
-      'leg press,exercise,quads,,,,,',
-      'Mystery,food,,,,,,',
-      'Niacinamide 10%,product,serum;niacinamide,Niacin serum,,,,',
+      'name,kind,tags,aliases,brand,notes',
+      'Azelaic Acid 10%,product,treatment;azelaic,,The Ordinary,Alternate nights',
+      'hydrating serum,product,serum,,,',
+      'Mystery,food,,,,',
+      'Niacinamide 10%,product,serum;niacinamide,Niacin serum,,',
     ].join('\n');
     const res = await t.call('POST', '/api/imports/library', { raw: csv });
     const p = res.json();
@@ -457,18 +426,18 @@ describe('library CSV import', () => {
       [4, 'error'],
       [5, 'new'],
     ]);
-    expect(p.rows[1].existing).toMatchObject({ name: 'Leg Press' });
+    expect(p.rows[1].existing).toMatchObject({ name: 'Hydrating Serum' });
     const done = await t.call('POST', `/api/imports/${p.importId}/confirm`, {});
     expect(done.json()).toEqual({ created: 2 });
-    const lunge = t.db
+    const azelaic = t.db
       .select()
       .from(libraryItems)
       .all()
-      .find((i) => i.name === 'Walking Lunge')!;
-    expect(lunge).toMatchObject({
+      .find((i) => i.name === 'Azelaic Acid 10%')!;
+    expect(azelaic).toMatchObject({
       source: 'import',
-      tags: ['quads', 'single-leg'],
-      data: { per_side: true, equipment: 'dumbbell' },
+      tags: ['azelaic', 'treatment'],
+      data: { brand: 'The Ordinary', notes: 'Alternate nights' },
     });
   });
 

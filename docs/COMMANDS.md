@@ -210,14 +210,14 @@ keeps the docs up to date; you merge on GitHub and deploy with section 3.
 
 Both imports are in the app, not on the command line: **More → Import**.
 
-**Library CSV** (skincare products, exercises, …):
+**Library CSV** (skincare products):
 
 1. Prepare the file with [`docs/import/skincare-products-guide.md`](import/skincare-products-guide.md).
 2. More → Import → **Library CSV** tab → choose the file (or paste its text) → **Preview**.
 3. Each row shows as **new**, **exists** or **error**. **Confirm** adds only the new rows; fix
    error rows in the file and import it again.
 
-**Block JSON** (a whole workout or skincare block):
+**Block JSON** (a whole skincare block):
 
 1. More → Import → **Block JSON** tab → choose the `.json` file (or paste it) → **Preview**.
 2. Fix any errors it lists in the file and preview again. For each name it can't match, choose
@@ -225,6 +225,22 @@ Both imports are in the app, not on the command line: **More → Import**.
    matches) or **Create new**.
 3. **Import as draft**, then open the block under **Blocks** to check it and activate it.
    **Reject the whole import** saves nothing.
+
+**One-off: the deploy that removes workout and diet** (migration `0006`, deletes data). Before
+it, copy the database to the PC; after it, delete the leftover photo files. Full steps:
+[`SETUP.md`](../deploy/SETUP.md) → Updates → "The workout and diet removal".
+
+```sh
+cd /srv/tracker && docker compose exec -T app node dist/cli/backup.js /data/backups/before-overhaul.db   # VPS, before
+```
+
+```powershell
+scp anahem@tracker:/srv/tracker/data/backups/before-overhaul.db .   # PC, before
+```
+
+```sh
+cd /srv/tracker && docker compose exec app node dist/cli/prune-photos.js --dry-run   # VPS, after; then again without --dry-run
+```
 
 ## 9. Not set up yet
 

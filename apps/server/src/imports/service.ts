@@ -250,13 +250,9 @@ export function confirmBlockImport(
         });
         matched.set(u.name, { ...target, aliases });
       } else {
-        const data: Record<string, unknown> =
-          itemKind === 'exercise'
-            ? { log_type: fix.log_type ?? 'weight_reps', per_side: fix.per_side ?? false }
-            : {};
         const { item } = createItem(
           tx,
-          { kind: itemKind, name: u.name, tags: fix.tags ?? u.tags, data, source: 'import' },
+          { kind: itemKind, name: u.name, tags: fix.tags ?? u.tags, data: {}, source: 'import' },
           ctx,
         );
         matched.set(u.name, item);
@@ -423,15 +419,7 @@ export function confirmLibraryCsv(
       const r = libraryCsvRowSchema.parse(
         Object.fromEntries(header.map((h, j) => [h, cells[j] ?? ''])),
       );
-      const data: Record<string, unknown> =
-        r.kind === 'exercise'
-          ? {
-              log_type: r.log_type ?? 'weight_reps',
-              per_side: r.per_side ?? false,
-              equipment: r.equipment ?? null,
-              primary_muscles: r.primary_muscles,
-            }
-          : {};
+      const data: Record<string, unknown> = { brand: r.brand ?? null, notes: r.notes ?? null };
       createItem(
         tx,
         { kind: r.kind, name: r.name, tags: r.tags, aliases: r.aliases, data, source: 'import' },

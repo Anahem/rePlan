@@ -1,11 +1,7 @@
 import {
-  RATING_LABELS,
-  isLocked,
   type BlockKind,
-  type LogSet,
   type PlanSession,
   type PlanSlot,
-  type Prefill,
   type SlotLog,
   type SwapPrompt,
   type TodayBlock,
@@ -31,7 +27,6 @@ import { MetricEntrySheet } from './metrics/MetricEntrySheet';
 import { ExtraSheet } from './today/ExtraSheet';
 import { LogSheet } from './today/LogSheet';
 import { SwapSheet } from './today/SwapSheet';
-import { ReplanButton } from './replan/ReplanButton';
 
 type SheetState =
   | {
@@ -41,7 +36,6 @@ type SheetState =
       target: LogTarget;
       status: 'done' | 'swapped';
       item: TodayItem | null;
-      prefill: Prefill | undefined;
       previous: SlotLog | null;
     }
   | { type: 'swap'; kind: BlockKind; title: string; target: LogTarget & { slotKey: string } }
@@ -56,29 +50,10 @@ const STATUS_TEXT: Record<string, string> = {
   paused: 'Paused',
 };
 
-/** "3 sets · 120 kg × 10" style summary of a log. */
-function summary(log: SlotLog, item: TodayItem | undefined): string {
+/** One-line summary of a log: skipped, or its notes. */
+function summary(log: SlotLog): string {
   if (log.status === 'skipped_intentional') return 'Skipped on purpose';
-  if (log.detailLevel === 'sets_only') return `${log.payload.set_count ?? 0} sets`;
-  const sets = log.payload.sets;
-  const parts: string[] = [];
-  if (sets.length) {
-    const top = sets.filter((s) => s.set_type !== 'warmup').at(-1) ?? sets.at(-1)!;
-    parts.push(`${sets.length} ${sets.length === 1 ? 'set' : 'sets'}`);
-    parts.push(setText(top, item));
-  }
-  if (log.payload.text) parts.push(log.payload.text);
-  if (log.payload.notes) parts.push(log.payload.notes);
-  return parts.join(' · ');
-}
-
-function setText(s: LogSet, item: TodayItem | undefined): string {
-  const bits: string[] = [];
-  if (s.weight_kg != null) bits.push(`${s.weight_kg} kg`);
-  if (s.reps != null) bits.push(`${s.reps}${item?.perSide ? '/side' : ''}`);
-  if (s.duration_s != null) bits.push(`${s.duration_s} s`);
-  if (s.distance_m != null) bits.push(`${s.distance_m} m`);
-  return bits.join(' × ');
+  return log.payload.notes ?? '';
 }
 
 const CHIP_CLASS: Record<string, string> = {
@@ -100,7 +75,6 @@ function SlotRow({
   pending,
   date,
   today,
-  locked,
   open,
 }: {
   kb: TodayBlock;
@@ -110,7 +84,6 @@ function SlotRow({
   pending: boolean;
   date: string;
   today: string;
-  locked: boolean;
   open: (s: SheetState) => void;
 }) {
   const block = kb.block!;
@@ -130,33 +103,8 @@ function SlotRow({
   const label = `${session.name} ${slot.label}`;
   const actual = real?.actualItemId ? kb.items[real.actualItemId] : undefined;
   const swappedIn = !!actual && real?.actualItemId !== real?.plannedItemId;
-  const prefill = slot.item_id ? kb.prefill[slot.item_id] : undefined;
 
-  const done = async () => {
-    if (kb.kind === 'workout') {
-      // One tap logs last time's sets: tapping Done is the confirmation (SPEC §5.6).
-      if (planned && prefill?.sets.length) {
-        await saveLog(target, {
-          status: 'done',
-          actualItemId: planned.id,
-          payload: { sets: prefill.sets },
-        });
-        return;
-      }
-      open({
-        type: 'log',
-        kind: kb.kind,
-        title: planned?.name ?? slot.label,
-        target,
-        status: 'done',
-        item: planned ?? null,
-        prefill,
-        previous: null,
-      });
-      return;
-    }
-    await saveLog(target, { status: 'done', actualItemId: slot.item_id, payload: {} });
-  };
+  const done = () => saveLog(target, { status: 'done', actualItemId: slot.item_id, payload: {} });
   const skip = () =>
     saveLog(target, { status: 'skipped_intentional', actualItemId: null, payload: {} });
   const logIt = () =>
@@ -167,7 +115,6 @@ function SlotRow({
       target,
       status: swappedIn ? 'swapped' : 'done',
       item: actual ?? planned ?? null,
-      prefill: real?.actualItemId ? (kb.prefill[real.actualItemId] ?? prefill) : prefill,
       previous: real && real.status !== 'skipped_intentional' ? real : null,
     });
 
@@ -191,20 +138,9 @@ function SlotRow({
           {planned && slot.guidance && (
             <p className="text-sm text-slate-600 italic dark:text-slate-300">{slot.guidance}</p>
           )}
-          {(slot.moved_from ?? session.moved_from) && (
-            <p className="text-xs text-sky-700 dark:text-sky-300">
-              Moved from {formatDate((slot.moved_from ?? session.moved_from)!)}
-            </p>
-          )}
-          {real?.aiEstimate && (
-            <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400" data-testid="estimate">
-              Estimate: {RATING_LABELS[real.aiEstimate.rating]}, {real.aiEstimate.kcal_low}–
-              {real.aiEstimate.kcal_high} kcal
-            </p>
-          )}
           {real && (
             <p className="mt-0.5 truncate text-sm text-slate-500 dark:text-slate-400">
-              {summary(real, actual)}
+              {summary(real)}
             </p>
           )}
         </div>
@@ -225,10 +161,6 @@ function SlotRow({
           <button type="button" className={tapClass} onClick={logIt}>
             {real.status === 'skipped_intentional' ? 'Log anyway' : 'Edit'}
           </button>
-        ) : locked ? (
-          <p className="text-sm text-slate-500 dark:text-slate-400">
-            Locked: too late to log this day.
-          </p>
         ) : (
           <>
             <button type="button" className={tapClass} onClick={() => void done()}>
@@ -296,54 +228,6 @@ function KindCard({
   );
   const extras = logs.filter((l) => l.slotKey === null);
   const notStarted = block.startDate !== null && block.startDate > date;
-  const locked = date < today && isLocked(date, block.lockThrough);
-  const open_ = (s: PlanSlot, sessionKey: string) => {
-    const l = bySlot.get(`${sessionKey}|${s.key}`);
-    return !l || isGap(l);
-  };
-
-  const fill = async (session: PlanSession) => {
-    const todo = session.slots.filter(
-      (s) => s.item_id && open_(s, session.key) && kb.prefill[s.item_id],
-    );
-    const usable = todo.filter((s) => {
-      const p = kb.prefill[s.item_id!]!;
-      return p.sets.length > 0 || p.setsOnly;
-    });
-    if (!usable.length) {
-      window.alert('Nothing to fill: these exercises have no earlier logs.');
-      return;
-    }
-    if (
-      !window.confirm(
-        `Log ${usable.length} ${usable.length === 1 ? 'exercise' : 'exercises'} with last time’s values?`,
-      )
-    )
-      return;
-    for (const s of usable) {
-      const p = kb.prefill[s.item_id!]!;
-      await saveLog(
-        {
-          blockId: block.id,
-          date,
-          sessionKey: session.key,
-          slotKey: s.key,
-          plannedItemId: s.item_id,
-          replaces: bySlot.get(`${session.key}|${s.key}`) ?? null,
-          today,
-        },
-        p.sets.length
-          ? { status: 'done', actualItemId: s.item_id, payload: { sets: p.sets } }
-          : {
-              status: 'done',
-              actualItemId: s.item_id,
-              detailLevel: 'sets_only',
-              payload: { set_count: p.setsOnly!.setCount },
-            },
-      );
-    }
-  };
-
   return (
     <Card>
       <div className="flex items-baseline justify-between gap-2">
@@ -356,12 +240,6 @@ function KindCard({
         </Link>
       </div>
       <PauseBanner kb={kb} date={date} today={today} />
-      {locked && (
-        <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
-          Locked: late logs end on {formatDate(block.lockThrough!)}. Logged days can still be
-          corrected.
-        </p>
-      )}
       {notStarted && block.startDate && (
         <p className="mt-1 text-sm text-slate-500">Starts {formatDate(block.startDate)}.</p>
       )}
@@ -372,15 +250,6 @@ function KindCard({
         <div key={session.key} className="mt-3">
           <div className="flex items-center justify-between gap-2">
             <h3 className="font-semibold">{session.name}</h3>
-            {kb.kind === 'workout' && !locked && (
-              <button
-                type="button"
-                className="min-h-10 text-sm font-medium text-sky-600 dark:text-sky-400"
-                onClick={() => void fill(session)}
-              >
-                Fill session
-              </button>
-            )}
           </div>
           <ul className="divide-y divide-slate-200 dark:divide-slate-700">
             {session.slots.map((slot) => {
@@ -395,7 +264,6 @@ function KindCard({
                   pending={!!log && pending.has(log.id)}
                   date={date}
                   today={today}
-                  locked={locked}
                   open={open}
                 />
               );
@@ -411,15 +279,13 @@ function KindCard({
               {l.actualItemId && kb.items[l.actualItemId]
                 ? ` · ${kb.items[l.actualItemId]!.name}`
                 : ''}
-              {summary(l, l.actualItemId ? kb.items[l.actualItemId] : undefined)
-                ? ` · ${summary(l, l.actualItemId ? kb.items[l.actualItemId] : undefined)}`
-                : ''}
+              {summary(l) ? ` · ${summary(l)}` : ''}
               {pending.has(l.id) ? ' · not synced' : ''}
             </li>
           ))}
         </ul>
       )}
-      {block.status === 'active' && !notStarted && !locked && (
+      {block.status === 'active' && !notStarted && (
         <button
           type="button"
           className="mt-3 min-h-10 text-sm font-medium text-sky-600 dark:text-sky-400"
@@ -623,7 +489,6 @@ export function Today() {
             ? 'All changes synced'
             : 'Offline: changes will sync later'}
       </p>
-      {(!data || data.date === data.today) && <ReplanButton />}
       {refused.map((e) => (
         <div
           key={e.id}
@@ -704,10 +569,7 @@ export function Today() {
           target={sheet.target}
           status={sheet.status}
           item={sheet.item}
-          prefill={sheet.prefill}
           previous={sheet.previous}
-          staples={data?.kinds.find((k) => k.kind === 'diet')?.staples ?? []}
-          blockName={data?.kinds.find((k) => k.block?.id === sheet.target.blockId)?.block?.name}
           onClose={() => setSheet(null)}
         />
       )}
@@ -719,26 +581,13 @@ export function Today() {
           title={sheet.title}
           target={sheet.target}
           onClose={() => setSheet(null)}
-          onPick={(option, item, prefill) => {
-            if (sheet.kind === 'skincare') {
-              void saveLog(sheet.target, {
-                status: 'swapped',
-                actualItemId: option.id,
-                payload: {},
-              });
-              setSheet(null);
-              return;
-            }
-            setSheet({
-              type: 'log',
-              kind: sheet.kind,
-              title: option.name,
-              target: sheet.target,
+          onPick={(option) => {
+            void saveLog(sheet.target, {
               status: 'swapped',
-              item,
-              prefill,
-              previous: null,
+              actualItemId: option.id,
+              payload: {},
             });
+            setSheet(null);
           }}
         />
       )}
@@ -747,7 +596,6 @@ export function Today() {
           kind={sheet.kind}
           blockId={sheet.blockId}
           date={data?.date ?? ''}
-          staples={data?.kinds.find((k) => k.kind === 'diet')?.staples ?? []}
           onClose={() => setSheet(null)}
         />
       )}

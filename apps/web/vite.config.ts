@@ -21,7 +21,7 @@ export default defineConfig({
       manifest: {
         name: APP_NAME,
         short_name: APP_NAME,
-        description: 'Personal workout, skincare and diet planner and log',
+        description: 'Personal skincare and health tracker',
         id: '/',
         start_url: '/',
         scope: '/',

@@ -1,5 +1,4 @@
 import {
-  SEED_FIELDS,
   cleanAliases,
   libraryListQuerySchema,
   newId,
@@ -14,9 +13,8 @@ import {
   type LibraryListQuery,
   type LibraryTagCount,
   type LibraryUpdateBody,
-  type MappedExercise,
 } from '@replan/shared';
-import { and, eq, isNotNull, isNull, sql } from 'drizzle-orm';
+import { and, eq, isNotNull, isNull } from 'drizzle-orm';
 import { z } from 'zod';
 import type { Conn, Db } from '../db/index.js';
 import { libraryItems } from '../db/schema.js';
@@ -32,7 +30,7 @@ export interface ActionContext {
 }
 
 /** Keys only the server sets inside `data`. */
-const SERVER_DATA_KEYS = ['seed_id', 'edited_fields', 'schema_version'];
+const SERVER_DATA_KEYS = ['schema_version'];
 
 export function toApiItem(row: LibraryRow): LibraryItem {
   return {
@@ -206,7 +204,7 @@ export function createItem(
 
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 
-/** Edits name, aliases, tags or data. On seeded items, edited fields are protected from the seed. */
+/** Edits name, aliases, tags or data. */
 export function updateItem(
   db: Conn,
   id: string,
@@ -238,16 +236,6 @@ export function updateItem(
   if (Object.keys(changes).length === 0) return current;
 
   if (changes.name || changes.aliases) assertNoClash(db, current.kind, [name, ...aliases], id);
-
-  // Remember which seeded fields the user changed, so re-seeding leaves them alone.
-  if (current.source === 'seed' && 'seed_id' in nextData) {
-    const edited = new Set((nextData.edited_fields as string[] | undefined) ?? []);
-    for (const key of Object.keys(changes)) {
-      const field = key.startsWith('data.') ? key.slice(5) : key;
-      if ((SEED_FIELDS as readonly string[]).includes(field)) edited.add(field);
-    }
-    nextData.edited_fields = [...edited].sort();
-  }
 
   const updated: LibraryRow = {
     ...current,
@@ -347,135 +335,4 @@ export function mergeItems(
     });
   });
   return { ...target, aliases, updatedAt: at };
-}
-
-// ---- seed ----------------------------------------------------------------
-
-export interface SeedResult {
-  created: number;
-  updated: number;
-  unchanged: number;
-  /** User items with the same name, now linked to the seed id but left as the user made them. */
-  linked: number;
-  /** Seeded items that were merged into another item. */
-  skipped: number;
-}
-
-/**
- * Inserts or updates seeded exercises keyed by `data.seed_id` (SPEC §11). Idempotent;
- * never overwrites fields listed in `data.edited_fields`. Writes one `library.seeded`
- * event with the counts (DECISIONS.md #32).
- */
-export function seedExercises(
-  db: Conn,
-  exercises: readonly MappedExercise[],
-  ctx: ActionContext & { sourceRef: string },
-): SeedResult {
-  const result: SeedResult = { created: 0, updated: 0, unchanged: 0, linked: 0, skipped: 0 };
-  const at = ctx.now.toISOString();
-
-  db.transaction((tx) => {
-    const all = tx.select().from(libraryItems).where(eq(libraryItems.kind, 'exercise')).all();
-    const bySeedId = new Map<string, LibraryRow>();
-    const byName = new Map<string, LibraryRow>();
-    for (const r of all) {
-      const seedId = (r.data as { seed_id?: string }).seed_id;
-      if (seedId) bySeedId.set(seedId, r);
-      if (!r.mergedIntoId) for (const n of [r.name, ...r.aliases]) byName.set(normalizeName(n), r);
-    }
-
-    for (const ex of exercises) {
-      const existing = bySeedId.get(ex.seedId);
-      if (!existing) {
-        const sameName = byName.get(normalizeName(ex.name));
-        if (sameName) {
-          // A user item already has this name: link it, keep every value the user set.
-          const data = sameName.data as Record<string, unknown>;
-          if (data.seed_id === undefined) {
-            tx.update(libraryItems)
-              .set({
-                data: {
-                  ...data,
-                  seed_id: ex.seedId,
-                  edited_fields: [...SEED_FIELDS],
-                } as LibraryRow['data'],
-                updatedAt: at,
-              })
-              .where(eq(libraryItems.id, sameName.id))
-              .run();
-            result.linked++;
-          } else {
-            result.skipped++;
-          }
-          continue;
-        }
-        const row: LibraryRow = {
-          id: newId(),
-          kind: 'exercise',
-          name: ex.name,
-          aliases: [],
-          tags: ex.tags,
-          source: 'seed',
-          archivedAt: null,
-          mergedIntoId: null,
-          data: ex.data,
-          createdAt: at,
-          updatedAt: at,
-        };
-        tx.insert(libraryItems).values(row).run();
-        byName.set(normalizeName(row.name), row);
-        result.created++;
-        continue;
-      }
-      if (existing.mergedIntoId) {
-        result.skipped++;
-        continue;
-      }
-
-      const current = existing.data as Record<string, unknown>;
-      const edited = new Set((current.edited_fields as string[] | undefined) ?? []);
-      const nextData: Record<string, unknown> = { ...current };
-      const seeded = ex.data as Record<string, unknown>;
-      for (const field of SEED_FIELDS) {
-        if (field === 'name' || field === 'tags' || edited.has(field)) continue;
-        nextData[field] = seeded[field];
-      }
-      const name = edited.has('name') ? existing.name : ex.name;
-      const tags = edited.has('tags') ? existing.tags : ex.tags;
-      if (name !== existing.name && findNameClash(tx, 'exercise', [name], existing.id)) {
-        result.unchanged++;
-        continue;
-      }
-      if (name === existing.name && same(tags, existing.tags) && same(nextData, current)) {
-        result.unchanged++;
-        continue;
-      }
-      tx.update(libraryItems)
-        .set({ name, tags, data: nextData as LibraryRow['data'], updatedAt: at })
-        .where(eq(libraryItems.id, existing.id))
-        .run();
-      result.updated++;
-    }
-
-    writeEvent(tx, {
-      type: 'library.seeded',
-      entityType: 'library',
-      entityId: null,
-      payload: { source: ctx.sourceRef, ...result },
-      tz: ctx.tz,
-      at: ctx.now,
-    });
-  });
-  return result;
-}
-
-/** How many exercises came from the seed (for the More screen hint). */
-export function seededCount(db: Pick<Db, 'select'>): number {
-  return (
-    db
-      .select({ n: sql<number>`count(*)` })
-      .from(libraryItems)
-      .where(eq(libraryItems.source, 'seed'))
-      .get()?.n ?? 0
-  );
 }

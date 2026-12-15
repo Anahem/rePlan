@@ -7,7 +7,6 @@ import {
   resolveMerged,
   searchScore,
 } from './library.js';
-import { isPerSide, mapSeedExercise, seedLogType, seedMovementPattern, seedTags } from './seed.js';
 
 describe('normalizeName (SPEC §4)', () => {
   it('applies NFKC, trims, collapses spaces, lowercases and strips punctuation but + and %', () => {
@@ -35,20 +34,16 @@ describe('tags and aliases', () => {
 });
 
 describe('parseLibraryData', () => {
-  it('fills defaults per kind', () => {
-    expect(parseLibraryData('staple', { unit: 'scoop' })).toEqual({
+  it('fills defaults', () => {
+    expect(parseLibraryData('product', { brand: 'CeraVe' })).toEqual({
       schema_version: 1,
-      unit: 'scoop',
+      brand: 'CeraVe',
       notes: null,
-    });
-    expect(parseLibraryData('exercise', {})).toMatchObject({
-      log_type: 'weight_reps',
-      per_side: false,
     });
   });
 
-  it('rejects unknown enum values', () => {
-    expect(() => parseLibraryData('exercise', { movement_pattern: 'dance' })).toThrow();
+  it('rejects values of the wrong type', () => {
+    expect(() => parseLibraryData('product', { brand: 5 })).toThrow();
   });
 });
 
@@ -74,87 +69,5 @@ describe('resolveMerged', () => {
     expect(resolveMerged('a', (id) => items.get(id))?.id).toBe('c');
     expect(resolveMerged('x', (id) => items.get(id))?.id).toBeDefined();
     expect(resolveMerged('nope', (id) => items.get(id))).toBeUndefined();
-  });
-});
-
-describe('seed mapping (SPEC §11)', () => {
-  const base = {
-    id: 'x',
-    name: 'Barbell Squat',
-    force: 'push',
-    mechanic: 'compound',
-    equipment: 'barbell',
-    primaryMuscles: ['quadriceps'],
-    secondaryMuscles: [],
-    category: 'strength',
-  };
-
-  it('builds tags from muscles, mechanic, equipment, category and force', () => {
-    expect(seedTags({ ...base, equipment: 'body only', primaryMuscles: ['middle back'] })).toEqual([
-      'body-only',
-      'compound',
-      'middle-back',
-      'push',
-      'strength',
-    ]);
-    expect(seedTags({ ...base, force: null, mechanic: null })).toEqual([
-      'barbell',
-      'quadriceps',
-      'strength',
-    ]);
-  });
-
-  it('picks log_type in the spec order', () => {
-    expect(seedLogType({ ...base, category: 'cardio' })).toBe('distance_time');
-    expect(seedLogType({ ...base, category: 'stretching' })).toBe('timed');
-    expect(seedLogType({ ...base, name: 'Plank' })).toBe('timed');
-    expect(seedLogType({ ...base, name: 'Isometric Hold' })).toBe('timed');
-    expect(seedLogType({ ...base, equipment: 'body only' })).toBe('bodyweight_reps');
-    expect(seedLogType(base)).toBe('weight_reps');
-  });
-
-  it('marks one-side exercises as per_side', () => {
-    for (const n of [
-      'Single-Leg Press',
-      'One-Arm Dumbbell Row',
-      'One Leg Squat',
-      'Alternating Curl',
-      'Dumbbell Lunges',
-      'Split Squat',
-      'Unilateral Row',
-    ]) {
-      expect(isPerSide(n), n).toBe(true);
-    }
-    expect(isPerSide('Barbell Squat')).toBe(false);
-  });
-
-  it('guesses movement patterns from the keyword table', () => {
-    const mp = (name: string, extra = {}) => seedMovementPattern({ ...base, name, ...extra });
-    expect(mp('Barbell Squat')).toBe('squat');
-    expect(mp('Romanian Deadlift')).toBe('hinge');
-    expect(mp('Dumbbell Lunges')).toBe('lunge');
-    expect(mp('Split Squat')).toBe('lunge');
-    expect(mp('Barbell Bench Press - Medium Grip')).toBe('horizontal_push');
-    expect(mp('Standing Military Press')).toBe('vertical_push');
-    expect(mp('Bent Over Barbell Row')).toBe('horizontal_pull');
-    expect(mp('Wide-Grip Lat Pulldown')).toBe('vertical_pull');
-    expect(mp("Farmer's Walk")).toBe('carry');
-    expect(mp('Cable Crunch')).toBe('core');
-    expect(mp('Barbell Curl', { mechanic: 'isolation' })).toBe('isolation');
-    expect(mp('Hamstring Stretch', { category: 'stretching' })).toBeNull();
-    expect(mp('Mystery Move')).toBeNull();
-  });
-
-  it('maps a whole entry with its seed id', () => {
-    expect(mapSeedExercise({ ...base, id: 'Barbell_Squat' })).toMatchObject({
-      seedId: 'Barbell_Squat',
-      name: 'Barbell Squat',
-      data: {
-        seed_id: 'Barbell_Squat',
-        log_type: 'weight_reps',
-        per_side: false,
-        movement_pattern: 'squat',
-      },
-    });
   });
 });

@@ -1,17 +1,14 @@
-import { RATING_LABELS, type AnalysisResponse } from '@replan/shared';
+import type { AnalysisResponse } from '@replan/shared';
 import { useQuery } from '@tanstack/react-query';
 import { useState, type ReactNode } from 'react';
 import { BarChart, Legend, LineChart, shortDate } from '../../components/charts';
 import { Card } from '../../components/ui';
-import { BLOCK_KIND_LABELS, errorText } from '../../lib/blocks';
-import { fetchComparison, fetchExerciseHistory, pausedWeeks } from '../../lib/analysis';
+import { BLOCK_KIND_LABELS } from '../../lib/blocks';
+import { fetchComparison, pausedWeeks } from '../../lib/analysis';
 
 type A = AnalysisResponse;
 
-const selectClass =
-  'min-h-10 w-full rounded-lg border border-slate-300 bg-white px-2 text-sm dark:border-slate-600 dark:bg-slate-900';
 const pct = (v: number | null) => (v === null ? '–' : `${Math.round(v * 100)}%`);
-const kg = (v: number) => `${Math.round(v).toLocaleString('en-GB')} kg`;
 
 export function Section({
   title,
@@ -134,217 +131,6 @@ export function AdherenceView({ a }: { a: A }) {
   );
 }
 
-function KeyedBars({
-  a,
-  data,
-  label,
-  format,
-  keys,
-  keyName,
-}: {
-  a: A;
-  data: { week: string; key: string; value: number }[];
-  label: string;
-  format?: (v: number) => string;
-  keys: { id: string; name: string }[];
-  keyName: string;
-}) {
-  const [key, setKey] = useState<string>('');
-  const chosen = key && keys.some((k) => k.id === key) ? key : (keys[0]?.id ?? '');
-  if (!keys.length) return <Empty />;
-  const paused = pausedWeeks(a.weeks, bandsFor(a));
-  return (
-    <>
-      <label className="block text-sm">
-        <span className="sr-only">{keyName}</span>
-        <select
-          aria-label={keyName}
-          className={selectClass}
-          value={chosen}
-          onChange={(e) => setKey(e.target.value)}
-        >
-          {keys.map((k) => (
-            <option key={k.id} value={k.id}>
-              {k.name}
-            </option>
-          ))}
-        </select>
-      </label>
-      <div className="mt-2">
-        <BarChart
-          label={`${label}: ${keys.find((k) => k.id === chosen)?.name}`}
-          format={format}
-          bars={a.weeks.map((w) => ({
-            key: w,
-            label: shortDate(w),
-            value: data.find((d) => d.week === w && d.key === chosen)?.value ?? null,
-            paused: paused.has(w),
-          }))}
-        />
-      </div>
-    </>
-  );
-}
-
-const muscleKeys = (data: { key: string; value: number }[]) => {
-  const totals = new Map<string, number>();
-  for (const d of data) totals.set(d.key, (totals.get(d.key) ?? 0) + d.value);
-  return [...totals].sort((x, y) => y[1] - x[1]).map(([id]) => ({ id, name: id }));
-};
-
-export function SetsView({ a }: { a: A }) {
-  return (
-    <Section
-      title="Weekly sets per muscle"
-      note="Warm-ups left out; sets-only logs add their set count."
-    >
-      <KeyedBars
-        a={a}
-        data={a.weeklySets}
-        label="Weekly sets"
-        keys={muscleKeys(a.weeklySets)}
-        keyName="Muscle"
-      />
-    </Section>
-  );
-}
-
-export function VolumeView({ a }: { a: A }) {
-  const [by, setBy] = useState<'muscle' | 'exercise'>('muscle');
-  const data = by === 'muscle' ? a.volume.byMuscle : a.volume.byExercise;
-  const keys =
-    by === 'muscle'
-      ? muscleKeys(data)
-      : muscleKeys(data).map((k) => ({ id: k.id, name: itemName(a, k.id) }));
-  return (
-    <Section
-      title="Volume"
-      note="kg × reps of working, drop and superset sets, full-detail logs only."
-    >
-      <div className="mb-2 flex gap-2" role="group" aria-label="Volume by">
-        {(['muscle', 'exercise'] as const).map((k) => (
-          <button
-            key={k}
-            type="button"
-            aria-pressed={by === k}
-            onClick={() => setBy(k)}
-            className={`min-h-9 rounded-full px-3 text-sm ${by === k ? 'bg-sky-600 text-white' : 'bg-slate-200 dark:bg-slate-700'}`}
-          >
-            Per {k}
-          </button>
-        ))}
-      </div>
-      <KeyedBars
-        key={by}
-        a={a}
-        data={data}
-        label="Volume"
-        format={kg}
-        keys={keys}
-        keyName={by === 'muscle' ? 'Muscle' : 'Exercise'}
-      />
-    </Section>
-  );
-}
-
-export function PrsView({ a }: { a: A }) {
-  const rows = [...a.prs].sort((x, y) =>
-    itemName(a, x.itemId).localeCompare(itemName(a, y.itemId)),
-  );
-  return (
-    <Section
-      title="PRs"
-      note="Full-detail working sets. Estimated 1RM by Epley: weight × (1 + reps / 30)."
-    >
-      <Table
-        label="PRs"
-        head={['Exercise', 'Heaviest', 'Best e1RM']}
-        rows={rows.map((p) => [
-          itemName(a, p.itemId),
-          <span key="h">
-            {p.heaviest.kg} kg × {p.heaviest.reps}
-            <span className="block text-xs text-slate-500">{shortDate(p.heaviest.date)}</span>
-          </span>,
-          <span key="e">
-            {p.e1rm.value} kg
-            <span className="block text-xs text-slate-500">
-              {p.e1rm.kg} × {p.e1rm.reps}, {shortDate(p.e1rm.date)}
-            </span>
-          </span>,
-        ])}
-      />
-    </Section>
-  );
-}
-
-export function HistoryView({ a }: { a: A }) {
-  const [id, setId] = useState('');
-  const chosen = id || a.exercises[0]?.id || '';
-  const q = useQuery({
-    queryKey: ['analysis', 'history', chosen],
-    queryFn: () => fetchExerciseHistory(chosen),
-    enabled: !!chosen,
-    retry: false,
-  });
-  const pts = (q.data?.points ?? []).filter((p) => p.weightKg !== null);
-  return (
-    <Section title="Exercise history" note="Top set per session, across all blocks.">
-      {!a.exercises.length ? (
-        <Empty />
-      ) : (
-        <>
-          <select
-            aria-label="Exercise"
-            className={selectClass}
-            value={chosen}
-            onChange={(e) => setId(e.target.value)}
-          >
-            {a.exercises.map((e) => (
-              <option key={e.id} value={e.id}>
-                {e.name} ({e.sessions})
-              </option>
-            ))}
-          </select>
-          {q.error && <p className="mt-2 text-sm text-red-600">{errorText(q.error)}</p>}
-          {pts.length > 0 ? (
-            <div className="mt-2">
-              <LineChart
-                label={`Top set weight for ${q.data!.item.name}`}
-                from={pts[0]!.date}
-                to={pts.at(-1)!.date === pts[0]!.date ? a.to : pts.at(-1)!.date}
-                series={[
-                  {
-                    name: 'Top set',
-                    points: pts.map((p) => ({ date: p.date, value: p.weightKg! })),
-                  },
-                ]}
-                format={(v) => `${Math.round(v * 10) / 10} kg`}
-              />
-              <Table
-                label="Sessions"
-                head={['Date', 'Top set', 'Sets']}
-                rows={[...(q.data?.points ?? [])]
-                  .reverse()
-                  .slice(0, 12)
-                  .map((p) => [
-                    <span key="d">
-                      {shortDate(p.date)}
-                      <span className="block text-xs text-slate-500">{p.blockName}</span>
-                    </span>,
-                    p.weightKg === null ? 'sets only' : `${p.weightKg} kg × ${p.reps ?? '–'}`,
-                    p.sets,
-                  ])}
-              />
-            </div>
-          ) : (
-            q.data && <Empty>No weighted sets yet.</Empty>
-          )}
-        </>
-      )}
-    </Section>
-  );
-}
-
 export function SwapsView({ a }: { a: A }) {
   const p = a.swaps.prompts;
   return (
@@ -415,91 +201,6 @@ export function SkincareView({ a }: { a: A }) {
           label="New products"
           head={['Product', 'First used']}
           rows={a.skincare.newProducts.map((n) => [itemName(a, n.itemId), shortDate(n.firstDate)])}
-        />
-      </Section>
-    </>
-  );
-}
-
-const RATING_COLORS = {
-  on_plan: 'bg-emerald-600',
-  partly: 'bg-amber-500',
-  off: 'bg-red-600',
-  unrated: 'bg-slate-300 dark:bg-slate-600',
-} as const;
-
-export function DietView({ a }: { a: A }) {
-  const r = a.diet.ratings;
-  const total = r.on_plan + r.partly + r.off + r.unrated;
-  const parts = (['on_plan', 'partly', 'off', 'unrated'] as const).filter((k) => r[k] > 0);
-  const label = (k: (typeof parts)[number]) => (k === 'unrated' ? 'No estimate' : RATING_LABELS[k]);
-  return (
-    <>
-      <Section
-        title="Meals against guidance"
-        note="From Replan estimates: guidelines, not measurements."
-      >
-        {total === 0 ? (
-          <Empty />
-        ) : (
-          <>
-            <div
-              className="flex h-4 gap-0.5 overflow-hidden rounded"
-              role="img"
-              aria-label="Meal ratings"
-            >
-              {parts.map((k) => (
-                <div
-                  key={k}
-                  className={RATING_COLORS[k]}
-                  style={{ width: `${(r[k] / total) * 100}%` }}
-                />
-              ))}
-            </div>
-            <ul className="mt-2 grid grid-cols-2 gap-1 text-sm">
-              {parts.map((k) => (
-                <li key={k} className="flex items-center gap-2">
-                  <span className={`inline-block size-2.5 rounded-sm ${RATING_COLORS[k]}`} />
-                  {label(k)}: {r[k]} ({Math.round((r[k] / total) * 100)}%)
-                </li>
-              ))}
-            </ul>
-            <p className="mt-2 text-sm text-slate-600 dark:text-slate-300">
-              Skipped on purpose: {a.diet.skipped}
-            </p>
-          </>
-        )}
-      </Section>
-      <Section title="Rough kcal per day" note="Sum of each day's meal estimates, low to high.">
-        {a.diet.kcal.length ? (
-          <>
-            <LineChart
-              label="Rough kcal per day"
-              from={a.from}
-              to={a.to}
-              bands={bandsFor(a)}
-              series={[
-                { name: 'High', points: a.diet.kcal.map((d) => ({ date: d.date, value: d.high })) },
-                { name: 'Low', points: a.diet.kcal.map((d) => ({ date: d.date, value: d.low })) },
-              ]}
-              format={(v) => `${Math.round(v)}`}
-            />
-            <Legend
-              items={[
-                { name: 'High', color: 'var(--series-1)' },
-                { name: 'Low', color: 'var(--series-2)' },
-              ]}
-            />
-          </>
-        ) : (
-          <Empty>No estimates yet. Replan adds them.</Empty>
-        )}
-      </Section>
-      <Section title="Staples">
-        <Table
-          label="Staples"
-          head={['Staple', 'Days']}
-          rows={a.diet.staples.map((s) => [s.name, `${s.days}/${s.of}`])}
         />
       </Section>
     </>
@@ -606,8 +307,6 @@ export function CompareView({ a }: { a: A }) {
               row('Adherence', (b) => pct(b.adherence)),
               row('Skipped', (b) => b.skipped),
               row('Missed', (b) => b.missed),
-              row('Sets / week', (b) => b.weeklySets),
-              row('Volume', (b) => kg(b.volumeKg)),
               row('Swaps', (b) => `${b.swaps} (${pct(b.swapRate)})`),
               ...[...new Set(c.flatMap((b) => b.metrics.map((m) => m.id)))].map((mid) => {
                 const any = c.flatMap((b) => b.metrics).find((m) => m.id === mid)!;
@@ -623,47 +322,5 @@ export function CompareView({ a }: { a: A }) {
         </div>
       )}
     </Section>
-  );
-}
-
-export function ReplanView({ a }: { a: A }) {
-  const r = a.replan;
-  return (
-    <>
-      <Section title="Replan requests per week">
-        <BarChart
-          label="Replan requests per week"
-          bars={a.weeks.map((w) => ({
-            key: w,
-            label: shortDate(w),
-            value: r.perWeek.find((x) => x.week === w)?.count ?? null,
-          }))}
-        />
-      </Section>
-      <Section title="Cost per month">
-        <Table
-          label="Cost per month"
-          head={['Month', 'Cost']}
-          rows={r.costPerMonth.map((m) => [m.month, `£${m.gbp.toFixed(3)}`])}
-        />
-      </Section>
-      <Section title="What happened to the changes">
-        <Table
-          label="Changes per kind"
-          head={['Kind', 'Accepted', 'Edited', 'Rejected']}
-          rows={r.changes
-            .filter((c) => c.accepted + c.edited + c.rejected > 0)
-            .map((c) => {
-              const t = c.accepted + c.edited + c.rejected;
-              return [
-                BLOCK_KIND_LABELS[c.kind],
-                pct(c.accepted / t),
-                pct(c.edited / t),
-                pct(c.rejected / t),
-              ];
-            })}
-        />
-      </Section>
-    </>
   );
 }

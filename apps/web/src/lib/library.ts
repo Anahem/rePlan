@@ -16,9 +16,7 @@ import { api } from './api';
 export const LIBRARY_KEY = ['library'] as const;
 
 export const KIND_LABELS: Record<LibraryKind, { one: string; many: string }> = {
-  exercise: { one: 'Exercise', many: 'Exercises' },
   product: { one: 'Product', many: 'Products' },
-  staple: { one: 'Staple', many: 'Staples' },
 };
 
 export async function listLibrary(query: LibraryListQuery): Promise<LibraryListResponse> {

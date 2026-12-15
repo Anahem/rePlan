@@ -1,6 +1,7 @@
 # CLAUDE.md – repo guide
 
-Personal tracker PWA (workouts, skincare, diet, metrics). Single user. **`SPEC.md` is the source
+Personal tracker PWA (skincare, metrics; supplements and cycle next). Single user. Workout,
+diet and Replan were removed on 2026-12-16 with their data (DECISIONS.md #94, #95). **`SPEC.md` is the source
 of truth.** Never change a spec decision without Puneet's approval.
 
 ## Start of every session
@@ -23,8 +24,8 @@ of truth.** Never change a spec decision without Puneet's approval.
 | ------------------ | ------------------------------------------------------------------- |
 | `apps/web`         | React + Vite PWA (Tailwind, React Router, TanStack Query)           |
 | `apps/server`      | Fastify API; serves the built PWA; SQLite via Drizzle               |
-| `packages/shared`  | zod schemas, types and pure logic (scheduling, prefill, matching …) |
-| `scripts`          | seed, deploy, backup, restore and monitor scripts                   |
+| `packages/shared`  | zod schemas, types and pure logic (scheduling, matching …)          |
+| `scripts`          | deploy, backup, restore and monitor scripts                         |
 | `docs/import`      | Guides for preparing import files (skincare product library CSV)    |
 | `docs/COMMANDS.md` | Puneet's copy-paste command cheat sheet (PC, VPS, iPhone)           |
 | `deploy`           | `Dockerfile`, compose, `SETUP.md`, `WORKFLOW.md`, `crontab.example` |
@@ -47,7 +48,6 @@ Pure rules (SPEC §5) go in `packages/shared` as unit-tested functions. Web and 
 | `pnpm test:e2e`             | Build, then Playwright (iPhone 15 viewport, Chromium)            |
 | `pnpm check`                | lint + format check + typecheck + unit tests                     |
 | `pnpm db:generate`          | Generate a Drizzle migration from `apps/server/src/db/schema.ts` |
-| `pnpm seed:exercises`       | Seed exercises from free-exercise-db (pinned); `--file <json>`   |
 
 Playwright is pinned to the version whose Chromium is preinstalled in Claude Code cloud
 sessions. Elsewhere run `pnpm --filter @replan/web exec playwright install chromium` once.
@@ -81,18 +81,17 @@ sessions. Elsewhere run `pnpm --filter @replan/web exec playwright install chrom
 
 - Every SPEC §3 table exists (`apps/server/src/db/schema.ts`, migration `0002_data_model`).
   Later milestones add behaviour, not tables; a new column still needs a migration.
+- `openDb` runs migrations with foreign keys **off**, then `PRAGMA foreign_key_check` (fails
+  start-up on a broken reference), then turns them on (DECISIONS.md #94), so a migration may
+  rebuild referenced tables. `migrations.test.ts` shows how to test a data migration: pass
+  `openDb` a copy of the migrations folder cut at an older migration, insert rows, reopen.
 - **Every write writes an event in the same transaction** (`writeEvent(tx, …)`), with `tz` from
   `requestTz(req, …)`. Event types beyond the spec's minimum list are in DECISIONS.md #15, #32.
-- Library logic: `apps/server/src/library/service.ts` (create, edit, archive, merge, seed),
-  routes in `library/routes.ts`, pure helpers (`normalizeName`, tags, search, seed mapping) in
-  `packages/shared/src/library.ts` and `seed.ts`. Item names and aliases are unique per kind
-  after `normalizeName`. Merged items keep their row with `merged_into_id`; resolve references
-  with `resolveMerged`.
-- Seed: `pnpm seed:exercises` (dev) or `docker compose exec app node dist/cli/seed-exercises.js`
-  (production). It downloads `dist/exercises.json` at the commit in
-  `apps/server/src/library/seed-source.ts` and checks its SHA-256. Re-running is safe; fields the
-  user edited (`data.edited_fields`) are never overwritten. In a cloud session the download needs
-  `NODE_USE_ENV_PROXY=1 NODE_EXTRA_CA_CERTS=/root/.ccr/ca-bundle.crt`.
+- Library logic: `apps/server/src/library/service.ts` (create, edit, archive, merge), routes
+  in `library/routes.ts`, pure helpers (`normalizeName`, tags, search) in
+  `packages/shared/src/library.ts`. Item names and aliases are unique per kind after
+  `normalizeName`. Merged items keep their row with `merged_into_id`; resolve references with
+  `resolveMerged`. The exercise seed was removed with workouts (DECISIONS.md #95).
 - Validation errors are `400 { error: 'bad_request', issues: [{ path, message }] }`.
 
 ## Blocks and imports (M3)
@@ -117,11 +116,11 @@ sessions. Elsewhere run `pnpm --filter @replan/web exec playwright install chrom
 
 ## Today and logging (M4)
 
-- Pure rules in `packages/shared/src/logging.ts`: payload schema and checks, `planForDate`,
-  `currentLogs` (latest unsuperseded version per slot), `prefillFor`, `rankAlternatives`,
-  `workoutCounts`.
+- Pure rules in `packages/shared/src/logging.ts`: payload schema (`{ schema_version, notes }`,
+  not strict, so old fields are dropped), `planForDate`, `currentLogs` (latest unsuperseded
+  version per slot), `rankAlternatives`.
 - Server: `apps/server/src/logs/service.ts` (`todayView`, `ensurePlans`, `createLog`,
-  `deleteLog`, `swapOptions`, `prefillMany`), routes in `logs/routes.ts`. Logs are never
+  `deleteLog`, `swapOptions`), routes in `logs/routes.ts`. Logs are never
   updated: an edit or a removal is a new version (`supersedes_id`, `deleted`).
 - Web: every write goes through the Dexie outbox (`apps/web/src/lib/offline.ts`, `saveLog` in
   `lib/today.ts`) and shows on Today before it syncs. `startSync()` runs in `Layout`. Web unit
@@ -132,7 +131,7 @@ sessions. Elsewhere run `pnpm --filter @replan/web exec playwright install chrom
 ## Time rules (M5)
 
 - Pure rules in `packages/shared/src/timerules.ts` (`isPaused`, `datesToClose`, `writeKind`,
-  `isLocked`, `adherenceCounts`, `swapPromptCount`, pause and prompt schemas).
+  `adherenceCounts`, `swapPromptCount`, pause and prompt schemas).
 - Server: `apps/server/src/timerules/service.ts` (`closeDays`, `runDailyJobs`, pause, resume,
   pause all, `checkSwapPrompt`, `answerPrompt`); `apps/server/src/jobs.ts` runs the daily jobs
   every 15 minutes. Day plans live in `logs/plans.ts`. State the jobs keep (how far days are
@@ -158,40 +157,24 @@ sessions. Elsewhere run `pnpm --filter @replan/web exec playwright install chrom
   `isLogEntry` where only logs matter.
 - E2E `m6-journal.spec.ts` uses the skincare block `m5-time.spec.ts` leaves active.
 
-## Replan (M7)
+## Replan (M7, removed)
 
-- Shared: `packages/shared/src/replan.ts` (AI response schema, `parseAiReply`,
-  `validateChanges`, `checkMoveTarget`, `validateEstimates`, `applyChanges`, `costGbp`,
-  `monthOf`, `nextLock`, API schemas). Plan sessions and slots may carry `moved_from`.
-- Server: `apps/server/src/replan/` — `ai.ts` (`ReplanAi` interface, `anthropicAi`, `mockAi`
-  for unit tests, `devMockAi` for `AI_MOCK=1`), `prompt.ts` (system prompt), `payload.ts`
-  (`ItemIndex`, payload builder, photo resize), `service.ts` (pending, start, run, retry,
-  read, decide), `routes.ts`. The AI call runs after the 202 is sent; API tests poll
-  `GET /api/replan/:id` until the status leaves `received`.
-- Inject the AI in tests with `signedInApp(start, { replanAi: mockAi([...]) })`; extra env
-  (such as `AI_MONTHLY_CAP_GBP`) goes in `env`. Without an AI, Replan answers 503.
-- Replan day plans (`source = replan`) are written with `writeReplanPlan` in `logs/plans.ts`.
-  Revisions with reason `replan` only record a proposal and never generate plans
-  (DECISIONS.md #71).
-- Price table and default model are in `config.ts` (`AI_PRICES_GBP`, `DEFAULT_AI_MODEL`).
-- Web: `lib/replan.ts`, `pages/replan/ReplanButton.tsx` (on Today), `ReplanReview.tsx`
-  (`/replan/:id`). E2E `m7-replan.spec.ts` runs after `m6-journal.spec.ts` and uses its
-  skincare block; the e2e server sets `AI_MOCK=1`.
+Deleted on 2026-12-16 with its tables and AI settings (DECISIONS.md #94). Nothing calls an AI.
 
 ## Analysis and export (M8)
 
 - Pure view functions in `packages/shared/src/analysis.ts` (all over `ALog`, the current log
   versions); `toCsv` in `csv.ts`.
-- Server: `apps/server/src/analysis/service.ts` (`analysis`, `exerciseHistoryView`,
+- Server: `apps/server/src/analysis/service.ts` (`analysis`,
   `compareBlocks`) and `routes.ts`, which also registers the export routes;
   `apps/server/src/export/service.ts` builds the ZIP with `fflate` into `AppDeps.exportDir`
   (default `DATA_DIR/exports`; tests use a folder inside `t.photoDir`). Exports are read once
-  and deleted. Auth tables are never exported (DECISIONS.md #83).
+  and deleted. Logs export with a `notes` column (no `sets.csv` since DECISIONS.md #95). Auth tables are never exported (DECISIONS.md #83).
 - Web: `pages/analysis/Analysis.tsx` (filters and view picker in the URL query),
   `pages/analysis/Views.tsx`, charts in `components/charts.tsx` (colours from CSS variables
   `--series-1`, `--series-2`, `--chart-band` in `index.css`), `pages/ExportPage.tsx`, API calls
   in `lib/analysis.ts`.
-- E2E `m8-analysis.spec.ts` runs after the M4–M7 specs and reads what they logged.
+- E2E `m8-analysis.spec.ts` runs after the M4–M6 specs and reads what they logged.
 
 ## Settings, push and ops (M9)
 
@@ -205,7 +188,8 @@ sessions. Elsewhere run `pnpm --filter @replan/web exec playwright install chrom
 - Web: `pages/Settings.tsx` (`/more/settings`), `lib/settings.ts`; push handlers in
   `apps/web/public/push-sw.js`, imported into the generated service worker.
 - Ops: `apps/server/src/ops/backup.ts` with the CLIs `dist/cli/backup.js` and
-  `dist/cli/check-db.js`; host scripts `scripts/backup.sh`, `restore.sh`, `monitor.sh`
+  `dist/cli/check-db.js`; `ops/prune-photos.ts` with `dist/cli/prune-photos.js [--dry-run]`
+  (deletes photo files no `photos` row points at, run by hand after the 0006 deploy); host scripts `scripts/backup.sh`, `restore.sh`, `monitor.sh`
   (shared `lib.sh`); `deploy/crontab.example`; the full server guide is `deploy/SETUP.md`.
 
 ## Configuration

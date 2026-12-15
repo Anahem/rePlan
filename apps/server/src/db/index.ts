@@ -21,9 +21,10 @@ export const DB_FILENAME = 'tracker.db';
 
 /**
  * Opens the SQLite file in `dataDir` (or in memory for ":memory:"), enables WAL and
- * foreign keys, and applies pending migrations.
+ * foreign keys, and applies pending migrations (with foreign keys off, then checked).
+ * Tests pass `migrationsFolder` to stop at an older schema.
  */
-export function openDb(dataDir: string): Db {
+export function openDb(dataDir: string, migrationsFolder = MIGRATIONS_DIR): Db {
   let file = ':memory:';
   if (dataDir !== ':memory:') {
     fs.mkdirSync(dataDir, { recursive: true });
@@ -31,9 +32,16 @@ export function openDb(dataDir: string): Db {
   }
   const sqlite = new Database(file);
   sqlite.pragma('journal_mode = WAL');
-  sqlite.pragma('foreign_keys = ON');
   sqlite.pragma('busy_timeout = 5000');
   const db = drizzle(sqlite, { schema });
-  migrate(db, { migrationsFolder: MIGRATIONS_DIR });
+  // Foreign keys stay off while migrations rebuild tables (SQLite cannot drop a
+  // referenced column in place), then every reference is checked (DECISIONS.md #94).
+  sqlite.pragma('foreign_keys = OFF');
+  migrate(db, { migrationsFolder });
+  const broken = sqlite.pragma('foreign_key_check') as unknown[];
+  if (broken.length > 0) {
+    throw new Error(`Migration left ${broken.length} broken foreign key reference(s)`);
+  }
+  sqlite.pragma('foreign_keys = ON');
   return db;
 }

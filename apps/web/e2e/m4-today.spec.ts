@@ -16,11 +16,10 @@ async function item(request: APIRequestContext, kind: string, name: string, tags
   return (await post(request, '/api/library', { kind, name, tags })).id as string;
 }
 
-const daily = (kind: string, name: string, sessions: unknown[]) => ({
+const daily = (name: string, sessions: unknown[]) => ({
   schema_version: 1,
-  kind,
+  kind: 'skincare',
   name,
-  purpose_tag: kind === 'workout' ? 'strength' : null,
   duration: { open_ended: true },
   schedule: { pattern: 'daily', sessions },
 });
@@ -33,7 +32,7 @@ async function activate(request: APIRequestContext, definition: unknown) {
 
 const slot = (page: Page, label: string) => page.getByRole('listitem', { name: label });
 
-test('today: prefill, swap, extra session, and logging offline', async ({ page, context }) => {
+test('today: done, swap, notes, extra session, and logging offline', async ({ page, context }) => {
   const request = page.request;
   for (const b of (await (await request.get('/api/blocks')).json()) as {
     id: string;
@@ -41,130 +40,86 @@ test('today: prefill, swap, extra session, and logging offline', async ({ page, 
   }[]) {
     if (b.status === 'active') await post(request, `/api/blocks/${b.id}/archive`);
   }
-  const squat = await item(request, 'exercise', 'Squat M4', ['quads']);
-  const lunge = await item(request, 'exercise', 'Lunge M4', ['quads', 'single-leg']);
-  await item(request, 'exercise', 'Split Squat M4', ['quads', 'single-leg']);
-  const cleanser = await item(request, 'product', 'Cleanser M4', ['cleanser']);
-  await item(request, 'staple', 'Greek yoghurt M4', ['protein']);
+  // Own tags, so the swap options are only these.
+  const cleanser = await item(request, 'product', 'Cleanser M4', ['m4wash']);
+  await item(request, 'product', 'Foam M4', ['m4wash']);
+  const serum = await item(request, 'product', 'Serum M4', ['m4serum']);
+  const cream = await item(request, 'product', 'Cream M4', ['m4cream']);
+  await item(request, 'product', 'Clay Mask M4', ['m4mask']);
 
-  // An earlier block logged the squat, then ended.
-  const oldId = await activate(
-    request,
-    daily('workout', 'Old M4', [
-      {
-        key: 'legs',
-        name: 'Legs',
-        slots: [{ key: 'quads', label: 'Quads', tags: ['quads'], default: squat }],
-      },
-    ]),
-  );
-  const today = (await (await request.get('/api/today')).json()).date as string;
-  await post(request, '/api/logs', {
-    id: '01KAPN00000000000000000M41',
-    block_id: oldId,
-    date: today,
-    session_key: 'legs',
-    slot_key: 'quads',
-    status: 'done',
-    payload: { sets: [{ set_type: 'working', weight_kg: 100, reps: 5 }] },
-    logged_at: new Date().toISOString(),
-  });
-  await post(request, `/api/blocks/${oldId}/archive`);
-
-  const newId = await activate(
-    request,
-    daily('workout', 'New M4', [
-      {
-        key: 'legs',
-        name: 'Legs',
-        slots: [
-          { key: 'quads', label: 'Quads', tags: ['quads'], default: squat },
-          { key: 'single', label: 'Single leg', tags: ['quads', 'single-leg'], default: lunge },
-        ],
-      },
-    ]),
-  );
   const skinId = await activate(
     request,
-    daily('skincare', 'Skin M4', [
+    daily('Skin M4', [
+      {
+        key: 'am',
+        name: 'AM',
+        slots: [
+          { key: 'cleanse', label: 'Cleanse', tags: ['m4wash'], default: cleanser },
+          { key: 'serum', label: 'Serum', tags: ['m4serum'], default: serum },
+        ],
+      },
       {
         key: 'pm',
         name: 'PM',
-        slots: [{ key: 'cleanse', label: 'Cleanse', tags: ['cleanser'], default: cleanser }],
+        slots: [{ key: 'cream', label: 'Cream', tags: ['m4cream'], default: cream }],
       },
     ]),
   );
-  await activate(
-    request,
-    daily('diet', 'Diet M4', [
-      {
-        key: 'lunch',
-        name: 'Lunch',
-        slots: [{ key: 'main', label: 'Main', tags: [], guidance: 'Rice + protein' }],
-      },
-    ]),
-  );
-
-  await page.goto('/');
-  await expect(page.getByRole('heading', { name: 'Today' })).toBeVisible();
-
-  // Acceptance 6: amber prefill from the other block; nothing saved until Save.
-  await slot(page, 'Legs Quads').getByRole('button', { name: 'Log' }).click();
-  const sheet = page.getByRole('dialog', { name: 'Squat M4' });
-  await expect(sheet.getByTestId('prefill-note')).toHaveAttribute('data-source', 'other_block');
-  await expect(sheet.getByTestId('prefill-note')).toContainText('Old M4 (strength)');
-  await expect(sheet.getByLabel('Set 1 kg')).toHaveAttribute('placeholder', '100');
-  await expect(sheet.getByLabel('Set 1 kg')).toHaveValue('');
-  await sheet.getByRole('button', { name: 'Cancel' }).click();
   const logsFor = async (blockId: string) => {
     const res = await (await request.get(`/api/today`)).json();
     return res.kinds.find((k: { block: { id: string } | null }) => k.block?.id === blockId).logs;
   };
-  expect(await logsFor(newId)).toEqual([]);
 
-  await slot(page, 'Legs Quads').getByRole('button', { name: 'Log' }).click();
-  await sheet.getByRole('button', { name: 'Same as last' }).click();
-  await expect(sheet.getByLabel('Set 1 kg')).toHaveValue('100');
-  await sheet.getByRole('button', { name: 'Save' }).click();
-  await expect(slot(page, 'Legs Quads').getByTestId('slot-status')).toHaveText(/Done/);
+  await page.goto('/');
+  await expect(page.getByRole('heading', { name: 'Today' })).toBeVisible();
 
-  // Swap the lunge for an exercise never logged: blank prefill.
-  await slot(page, 'Legs Single leg').getByRole('button', { name: 'Swap' }).click();
+  // Done in one tap.
+  await slot(page, 'AM Serum').getByRole('button', { name: 'Done' }).click();
+  await expect(slot(page, 'AM Serum').getByTestId('slot-status')).toHaveText(/Done/);
+
+  // Swap the cleanser: picking the alternative saves it.
+  await slot(page, 'AM Cleanse').getByRole('button', { name: 'Swap' }).click();
   await page
-    .getByRole('dialog', { name: 'Swap Lunge M4' })
-    .getByRole('button', { name: /Split Squat M4/ })
+    .getByRole('dialog', { name: 'Swap Cleanser M4' })
+    .getByRole('button', { name: /Foam M4/ })
     .click();
-  const swapSheet = page.getByRole('dialog', { name: 'Split Squat M4' });
-  await expect(swapSheet.getByTestId('prefill-note')).toHaveText('First time logging this.');
-  await swapSheet.getByLabel('Set 1 kg').fill('40');
-  await swapSheet.getByLabel('Set 1 Reps').fill('10');
-  await swapSheet.getByRole('button', { name: 'Save' }).click();
-  await expect(slot(page, 'Legs Single leg').getByTestId('slot-status')).toHaveText(/Swapped/);
+  await expect(slot(page, 'AM Cleanse').getByTestId('slot-status')).toHaveText(/Swapped/);
+
+  // Notes on an existing log are an edit (a new version).
+  await slot(page, 'AM Serum').getByRole('button', { name: 'Edit' }).click();
+  const sheet = page.getByRole('dialog', { name: 'Serum M4' });
+  await sheet.getByLabel('Notes').fill('Slight tingle');
+  await sheet.getByRole('button', { name: 'Save' }).click();
+  await expect(slot(page, 'AM Serum')).toContainText('Slight tingle');
   await expect(page.getByTestId('sync-status')).toHaveText('All changes synced');
 
-  // Extra diet session with a staple quick-pick.
-  const dietCard = page.getByRole('region', { name: 'Diet' });
-  await dietCard.getByRole('button', { name: '+ Extra session' }).click();
+  // An extra session with a product from the library.
+  const card = page.getByRole('region', { name: 'Skincare' });
+  await card.getByRole('button', { name: '+ Extra session' }).click();
   const extra = page.getByRole('dialog', { name: 'Extra session' });
-  await extra.getByRole('button', { name: '+ Greek yoghurt M4' }).click();
+  await extra.getByLabel('Search the library').fill('Clay');
+  await extra.getByRole('button', { name: 'Clay Mask M4' }).click();
+  await extra.getByLabel('Notes').fill('10 minutes');
   await extra.getByRole('button', { name: 'Save' }).click();
-  await expect(page.getByRole('list', { name: 'Diet extra sessions' })).toContainText(
-    'Snack · Greek yoghurt M4',
+  await expect(page.getByRole('list', { name: 'Skincare extra sessions' })).toContainText(
+    'Mask · Clay Mask M4 · 10 minutes',
   );
 
   // Acceptance 15: log offline, reload offline, then sync once with no duplicates.
   await context.setOffline(true);
-  await slot(page, 'PM Cleanse').getByRole('button', { name: 'Done' }).click();
-  await expect(slot(page, 'PM Cleanse').getByTestId('slot-status')).toHaveText('Done · not synced');
+  await slot(page, 'PM Cream').getByRole('button', { name: 'Done' }).click();
+  await expect(slot(page, 'PM Cream').getByTestId('slot-status')).toHaveText('Done · not synced');
   await expect(page.getByTestId('sync-status')).toHaveText('1 change waiting to sync (offline)');
   await page.reload();
-  await expect(slot(page, 'PM Cleanse').getByTestId('slot-status')).toHaveText('Done · not synced');
+  await expect(slot(page, 'PM Cream').getByTestId('slot-status')).toHaveText('Done · not synced');
   await context.setOffline(false);
   await expect(page.getByTestId('sync-status')).toHaveText('All changes synced', {
     timeout: 15_000,
   });
-  await expect(slot(page, 'PM Cleanse').getByTestId('slot-status')).toHaveText('Done');
-  const skinLogs = await logsFor(skinId);
-  expect(skinLogs).toHaveLength(1);
-  expect(skinLogs[0]).toMatchObject({ status: 'done', actualItemId: cleanser });
+  await expect(slot(page, 'PM Cream').getByTestId('slot-status')).toHaveText('Done');
+  const creamLogs = (await logsFor(skinId)).filter(
+    (l: { slotKey: string | null }) => l.slotKey === 'cream',
+  );
+  expect(creamLogs).toHaveLength(1);
+  expect(creamLogs[0]).toMatchObject({ status: 'done', actualItemId: cream });
 });

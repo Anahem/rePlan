@@ -9,20 +9,12 @@ import { DEFAULT_SWAP_PROMPTS, SWAP_PROMPT_MODES } from './timerules.js';
 const time = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'Use HH:MM');
 
 /** Reminders with a time of day; `null` turns one off. */
-export const REMINDER_NAMES = [
-  'skincare_am',
-  'skincare_pm',
-  'workout',
-  'meals',
-  'block_end',
-] as const;
+export const REMINDER_NAMES = ['skincare_am', 'skincare_pm', 'block_end'] as const;
 export type ReminderName = (typeof REMINDER_NAMES)[number];
 
 export const notificationSettingsSchema = z.strictObject({
   skincare_am: time.nullable(),
   skincare_pm: time.nullable(),
-  workout: time.nullable(),
-  meals: time.nullable(),
   block_end: time.nullable(),
   /** Send each metric's own reminder (More → Metrics). */
   metrics: z.boolean(),
@@ -37,7 +29,7 @@ const swapPrompt = z.strictObject({
 export const userSettingsSchema = z.strictObject({
   day_end_hour: z.number().int().min(0).max(6),
   block_end_reminder_days: z.number().int().min(1).max(60),
-  swap_prompts: z.strictObject({ workout: swapPrompt, skincare: swapPrompt, diet: swapPrompt }),
+  swap_prompts: z.strictObject({ skincare: swapPrompt }),
   purpose_tags: z
     .array(z.string().trim().min(1, 'Tag is empty').max(40))
     .max(50)
@@ -53,8 +45,6 @@ export const SETTING_KEYS = Object.keys(userSettingsSchema.shape) as SettingKey[
 export const DEFAULT_NOTIFICATIONS: NotificationSettings = {
   skincare_am: '07:30',
   skincare_pm: '21:30',
-  workout: '18:00',
-  meals: '20:30',
   block_end: '09:00',
   metrics: true,
 };
@@ -74,7 +64,6 @@ export type SettingsPatch = z.infer<typeof settingsPatchSchema>;
 
 export const settingsResponseSchema = z.object({
   settings: userSettingsSchema,
-  ai: z.object({ capGbp: z.number(), spentGbp: z.number(), available: z.boolean() }),
   push: z.object({ publicKey: z.string().nullable(), devices: z.number().int() }),
 });
 export type SettingsResponse = z.infer<typeof settingsResponseSchema>;
@@ -169,6 +158,4 @@ export function sessionMatches(which: 'am' | 'pm', s: { key: string; name: strin
 export const REMINDER_KIND: Record<Exclude<ReminderName, 'block_end'>, BlockKind> = {
   skincare_am: 'skincare',
   skincare_pm: 'skincare',
-  workout: 'workout',
-  meals: 'diet',
 };

@@ -4,7 +4,6 @@ import {
   adherenceCounts,
   closedStatus,
   datesToClose,
-  isLocked,
   isPaused,
   pausedDays,
   swapPromptCount,
@@ -59,15 +58,12 @@ describe('pauses and closing days (acceptance test 5)', () => {
   });
 });
 
-describe('late logs and the lock', () => {
+describe('late logs', () => {
   it('tells new, late and correction writes apart', () => {
     expect(writeKind('2026-11-23', '2026-11-23', null)).toBe('new');
     expect(writeKind('2026-11-22', '2026-11-23', null)).toBe('late');
     expect(writeKind('2026-11-22', '2026-11-23', 'missed')).toBe('late');
     expect(writeKind('2026-11-22', '2026-11-23', 'done')).toBe('correction');
-    expect(isLocked('2026-11-22', '2026-11-22')).toBe(true);
-    expect(isLocked('2026-11-23', '2026-11-22')).toBe(false);
-    expect(isLocked('2026-11-01', null)).toBe(false);
   });
 });
 

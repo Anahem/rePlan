@@ -4,7 +4,6 @@ import type { Config } from '../config.js';
 import type { Db } from '../db/index.js';
 import { requestTz } from '../events.js';
 import type { ActionContext } from '../library/service.js';
-import { spentThisMonth } from '../replan/service.js';
 import { allSettings, updateSettings } from '../settings.js';
 import {
   sendToAll,
@@ -20,7 +19,6 @@ interface Deps {
   db: Db;
   now: () => Date;
   sender: PushSender;
-  aiAvailable: boolean;
 }
 
 /** Settings (SPEC §6) and Web Push subscriptions. All routes need a session. */
@@ -33,11 +31,6 @@ export function registerSettingsRoutes(app: FastifyInstance, deps: Deps): void {
 
   const view = (c: ActionContext, settings = allSettings(db)): SettingsResponse => ({
     settings,
-    ai: {
-      capGbp: config.AI_MONTHLY_CAP_GBP,
-      spentGbp: Math.round(spentThisMonth(db, c) * 100) / 100,
-      available: deps.aiAvailable,
-    },
     push: { publicKey: vapidKeys(db, config).publicKey, devices: subscriptions(db).length },
   });
 

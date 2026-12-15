@@ -300,9 +300,11 @@ describe('timeline (SPEC §6)', () => {
     );
     expect(photosOnly.days.flatMap((d) => d.items).map((i) => i.type)).toEqual(['post']);
     const byKind = timelineResponseSchema.parse(
-      (await t.call('GET', '/api/timeline?kind=workout')).json(),
+      (await t.call('GET', '/api/timeline?kind=skincare')).json(),
     );
-    expect(byKind.days).toEqual([]);
+    const kindItems = byKind.days.flatMap((d) => d.items);
+    expect(kindItems.some((i) => i.type === 'log')).toBe(true);
+    expect(kindItems.some((i) => i.type === 'metric')).toBe(false);
     const byBlock = timelineResponseSchema.parse(
       (await t.call('GET', `/api/timeline?block_id=${blockId}`)).json(),
     );

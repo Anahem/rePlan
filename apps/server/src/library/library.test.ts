@@ -1,10 +1,4 @@
-import {
-  libraryItemSchema,
-  libraryListResponseSchema,
-  mapSeedExercise,
-  newId,
-  type SeedExercise,
-} from '@replan/shared';
+import { libraryItemSchema, libraryListResponseSchema, newId } from '@replan/shared';
 import type { FastifyInstance } from 'fastify';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { buildApp } from '../app.js';
@@ -13,7 +7,6 @@ import { randomToken, sha256 } from '../auth/tokens.js';
 import { loadConfig } from '../config.js';
 import { openDb, type Db } from '../db/index.js';
 import { events, libraryItems, sessions } from '../db/schema.js';
-import { seedExercises } from './service.js';
 
 let app: FastifyInstance;
 let db: Db;
@@ -77,23 +70,18 @@ describe('library API', () => {
 
   it('creates items with normalised tags and defaulted data, and logs the event', async () => {
     const item = await create({
-      kind: 'exercise',
-      name: '  Bulgarian   Split Squat ',
-      tags: ['Quadriceps', 'single leg', 'quadriceps'],
-      aliases: ['BSS', 'bss', 'Bulgarian split squat'],
-      data: { per_side: true, primary_muscles: ['quadriceps'] },
+      kind: 'product',
+      name: '  CeraVe   Hydrating Cleanser ',
+      tags: ['Cleanser', 'low ph', 'cleanser'],
+      aliases: ['CHC', 'chc', 'CeraVe hydrating cleanser'],
+      data: { brand: 'CeraVe' },
     });
     expect(item).toMatchObject({
-      name: 'Bulgarian Split Squat',
-      tags: ['quadriceps', 'single-leg'],
-      aliases: ['BSS'],
+      name: 'CeraVe Hydrating Cleanser',
+      tags: ['cleanser', 'low-ph'],
+      aliases: ['CHC'],
       source: 'user',
-      data: {
-        schema_version: 1,
-        log_type: 'weight_reps',
-        per_side: true,
-        movement_pattern: null,
-      },
+      data: { schema_version: 1, brand: 'CeraVe', notes: null },
     });
     const [event] = db.select().from(events).all();
     expect(event).toMatchObject({
@@ -106,12 +94,12 @@ describe('library API', () => {
 
   it('validates data per kind with field paths', async () => {
     const res = await call('POST', '/api/library', {
-      kind: 'exercise',
+      kind: 'product',
       name: 'Odd',
-      data: { log_type: 'kilos' },
+      data: { brand: 5 },
     });
     expect(res.statusCode).toBe(400);
-    expect(res.json()).toMatchObject({ error: 'bad_request', issues: [{ path: 'data.log_type' }] });
+    expect(res.json()).toMatchObject({ error: 'bad_request', issues: [{ path: 'data.brand' }] });
 
     const product = await create({
       kind: 'product',
@@ -124,7 +112,7 @@ describe('library API', () => {
 
   it('treats the client id as an idempotency key', async () => {
     const id = newId();
-    const body = { id, kind: 'staple', name: 'Protein shake', data: { unit: 'scoop' } };
+    const body = { id, kind: 'product', name: 'Mineral SPF 50', data: { brand: 'Acme' } };
     expect((await call('POST', '/api/library', body)).statusCode).toBe(201);
     const again = await call('POST', '/api/library', body);
     expect(again.statusCode).toBe(200);
@@ -138,78 +126,75 @@ describe('library API', () => {
   });
 
   it('refuses a name or alias already used by another item of the same kind', async () => {
-    await create({ kind: 'exercise', name: 'Push-Up', aliases: ['Press up'] });
-    for (const name of ['push up', 'PRESS-UP']) {
-      const res = await call('POST', '/api/library', { kind: 'exercise', name });
+    await create({ kind: 'product', name: 'Gel-Cream', aliases: ['Gel moisturiser'] });
+    for (const name of ['gel cream', 'GEL-MOISTURISER']) {
+      const res = await call('POST', '/api/library', { kind: 'product', name });
       expect(res.statusCode).toBe(409);
       expect(res.json().error).toBe('name_taken');
     }
-    // Another kind may reuse it.
-    await create({ kind: 'staple', name: 'Push-Up' });
   });
 
   it('lists with search, kind, tag and archive filters', async () => {
-    const squat = await create({
-      kind: 'exercise',
-      name: 'Barbell Squat',
-      tags: ['quadriceps', 'barbell'],
+    const serum = await create({
+      kind: 'product',
+      name: 'Niacinamide Serum',
+      tags: ['serum', 'niacinamide'],
     });
-    await create({ kind: 'exercise', name: 'Goblet Squat', tags: ['quadriceps', 'dumbbell'] });
+    await create({ kind: 'product', name: 'Vitamin C Serum', tags: ['serum', 'vitamin-c'] });
     await create({
-      kind: 'exercise',
-      name: 'Bench Press',
-      tags: ['chest', 'barbell'],
-      aliases: ['Flat bench'],
+      kind: 'product',
+      name: 'Barrier Cream',
+      tags: ['moisturiser', 'niacinamide'],
+      aliases: ['Night cream'],
     });
-    await create({ kind: 'product', name: 'Squat cream', tags: [] });
 
     const list = async (qs: string) =>
       libraryListResponseSchema.parse((await call('GET', `/api/library?${qs}`)).json());
 
-    expect((await list('kind=exercise')).total).toBe(3);
-    expect((await list('kind=exercise&q=squat')).items.map((i) => i.name)).toEqual([
-      'Barbell Squat',
-      'Goblet Squat',
+    expect((await list('kind=product')).total).toBe(3);
+    expect((await list('kind=product&q=serum')).items.map((i) => i.name)).toEqual([
+      'Niacinamide Serum',
+      'Vitamin C Serum',
     ]);
-    expect((await list('q=flat')).items.map((i) => i.name)).toEqual(['Bench Press']);
-    expect((await list('tags=barbell,quadriceps')).items.map((i) => i.name)).toEqual([
-      'Barbell Squat',
+    expect((await list('q=night')).items.map((i) => i.name)).toEqual(['Barrier Cream']);
+    expect((await list('tags=niacinamide,serum')).items.map((i) => i.name)).toEqual([
+      'Niacinamide Serum',
     ]);
-    expect((await list('q=barbell squat')).items[0]!.id).toBe(squat.id);
+    expect((await list('q=niacinamide serum')).items[0]!.id).toBe(serum.id);
 
-    await call('POST', `/api/library/${squat.id}/archive`);
-    expect((await list('kind=exercise')).total).toBe(2);
-    expect((await list('archived=only')).items.map((i) => i.name)).toEqual(['Barbell Squat']);
-    expect((await list('archived=include&kind=exercise')).total).toBe(3);
+    await call('POST', `/api/library/${serum.id}/archive`);
+    expect((await list('kind=product')).total).toBe(2);
+    expect((await list('archived=only')).items.map((i) => i.name)).toEqual(['Niacinamide Serum']);
+    expect((await list('archived=include&kind=product')).total).toBe(3);
 
-    const tags = (await call('GET', '/api/library/tags?kind=exercise')).json();
-    expect(tags[0]).toEqual({ tag: 'barbell', count: 1 });
+    const tags = (await call('GET', '/api/library/tags?kind=product')).json();
+    expect(tags[0]).toEqual({ tag: 'moisturiser', count: 1 });
   });
 
   it('edits items and records what changed', async () => {
-    const item = await create({ kind: 'exercise', name: 'Row', tags: ['back'] });
+    const item = await create({ kind: 'product', name: 'Toner', tags: ['toner'] });
     const res = await call('PATCH', `/api/library/${item.id}`, {
-      name: 'Seated Cable Row',
-      tags: ['Middle Back'],
-      data: { movement_pattern: 'horizontal_pull' },
+      name: 'Glycolic Toner',
+      tags: ['Toner', 'AHA'],
+      data: { brand: 'Acme' },
     });
     expect(res.statusCode).toBe(200);
     expect(res.json()).toMatchObject({
-      name: 'Seated Cable Row',
-      tags: ['middle-back'],
-      data: { movement_pattern: 'horizontal_pull', log_type: 'weight_reps' },
+      name: 'Glycolic Toner',
+      tags: ['aha', 'toner'],
+      data: { brand: 'Acme', notes: null },
     });
     const last = db.select().from(events).all().at(-1)!;
     expect(last.type).toBe('library.item_updated');
     expect(last.payload).toEqual({
       changes: {
-        name: { from: 'Row', to: 'Seated Cable Row' },
-        tags: { from: ['back'], to: ['middle-back'] },
-        'data.movement_pattern': { from: null, to: 'horizontal_pull' },
+        name: { from: 'Toner', to: 'Glycolic Toner' },
+        tags: { from: ['toner'], to: ['aha', 'toner'] },
+        'data.brand': { from: null, to: 'Acme' },
       },
     });
     // No-op edits write nothing.
-    await call('PATCH', `/api/library/${item.id}`, { name: 'Seated Cable Row' });
+    await call('PATCH', `/api/library/${item.id}`, { name: 'Glycolic Toner' });
     expect(eventTypes().filter((t) => t === 'library.item_updated')).toHaveLength(1);
   });
 
@@ -230,25 +215,25 @@ describe('library API', () => {
 
   it('merges a duplicate into the item that stays', async () => {
     const keep = await create({
-      kind: 'exercise',
-      name: 'Bulgarian Split Squat',
-      aliases: ['BSS'],
+      kind: 'product',
+      name: 'CeraVe Hydrating Cleanser',
+      aliases: ['CHC'],
     });
     const dupe = await create({
-      kind: 'exercise',
-      name: 'Rear-foot elevated split squat',
-      aliases: ['RFESS'],
+      kind: 'product',
+      name: 'Hydrating facial cleanser',
+      aliases: ['HFC'],
     });
-    const older = await create({ kind: 'exercise', name: 'RFE squat' });
+    const older = await create({ kind: 'product', name: 'Hydrating wash' });
     await call('POST', '/api/library/merge', { sourceId: older.id, targetId: dupe.id });
 
     const res = await call('POST', '/api/library/merge', { sourceId: dupe.id, targetId: keep.id });
     expect(res.statusCode).toBe(200);
     expect(res.json().aliases).toEqual([
-      'BSS',
-      'Rear-foot elevated split squat',
-      'RFESS',
-      'RFE squat',
+      'CHC',
+      'Hydrating facial cleanser',
+      'HFC',
+      'Hydrating wash',
     ]);
 
     const source = (await call('GET', `/api/library/${dupe.id}`)).json();
@@ -262,103 +247,10 @@ describe('library API', () => {
     expect(eventTypes().filter((t) => t === 'library.items_merged')).toHaveLength(2);
   });
 
-  it('refuses merging across kinds or into itself', async () => {
-    const a = await create({ kind: 'exercise', name: 'A' });
-    const b = await create({ kind: 'product', name: 'B' });
-    expect(
-      (await call('POST', '/api/library/merge', { sourceId: a.id, targetId: b.id })).json().error,
-    ).toBe('kind_mismatch');
+  it('refuses merging into itself', async () => {
+    const a = await create({ kind: 'product', name: 'A' });
     expect(
       (await call('POST', '/api/library/merge', { sourceId: a.id, targetId: a.id })).json().error,
     ).toBe('same_item');
-  });
-});
-
-const seedEntry = (over: Partial<SeedExercise> = {}): SeedExercise => ({
-  id: 'Barbell_Squat',
-  name: 'Barbell Squat',
-  force: 'push',
-  level: 'beginner',
-  mechanic: 'compound',
-  equipment: 'barbell',
-  primaryMuscles: ['quadriceps'],
-  secondaryMuscles: ['glutes', 'hamstrings'],
-  category: 'strength',
-  instructions: [],
-  images: [],
-  ...over,
-});
-
-describe('exercise seed', () => {
-  const ctx = { tz: 'Europe/London', now: NOW, sourceRef: 'test@1' };
-
-  it('inserts, then re-runs idempotently', () => {
-    const entries = [
-      seedEntry(),
-      seedEntry({ id: 'Plank', name: 'Plank', equipment: 'body only' }),
-    ].map(mapSeedExercise);
-    expect(seedExercises(db, entries, ctx)).toMatchObject({ created: 2, updated: 0, unchanged: 0 });
-    expect(seedExercises(db, entries, ctx)).toMatchObject({ created: 0, updated: 0, unchanged: 2 });
-    const rows = db.select().from(libraryItems).all();
-    expect(rows).toHaveLength(2);
-    expect(rows.find((r) => r.name === 'Plank')).toMatchObject({
-      source: 'seed',
-      data: { seed_id: 'Plank', log_type: 'timed', movement_pattern: 'core' },
-    });
-    const seeded = db
-      .select()
-      .from(events)
-      .all()
-      .filter((e) => e.type === 'library.seeded');
-    expect(seeded).toHaveLength(2);
-    expect(seeded[0]!.payload).toMatchObject({ source: 'test@1', created: 2 });
-  });
-
-  it('updates seeded values but never fields the user edited', async () => {
-    seedExercises(db, [mapSeedExercise(seedEntry())], ctx);
-    const row = db.select().from(libraryItems).get()!;
-    await call('PATCH', `/api/library/${row.id}`, {
-      name: 'Back Squat',
-      data: { movement_pattern: 'hinge' },
-    });
-
-    const changed = seedEntry({
-      name: 'Barbell Full Squat',
-      equipment: 'other',
-      secondaryMuscles: ['glutes'],
-    });
-    expect(seedExercises(db, [mapSeedExercise(changed)], ctx)).toMatchObject({ updated: 1 });
-    const after = db.select().from(libraryItems).get()!;
-    expect(after.name).toBe('Back Squat');
-    expect(after.data).toMatchObject({
-      movement_pattern: 'hinge',
-      equipment: 'other',
-      secondary_muscles: ['glutes'],
-      edited_fields: ['movement_pattern', 'name'],
-    });
-  });
-
-  it('links a user item with the same name instead of duplicating it', async () => {
-    const mine = await create({ kind: 'exercise', name: 'barbell squat', tags: ['legs'] });
-    expect(seedExercises(db, [mapSeedExercise(seedEntry())], ctx)).toMatchObject({
-      created: 0,
-      linked: 1,
-    });
-    const row = db.select().from(libraryItems).get()!;
-    expect(row).toMatchObject({ id: mine.id, name: 'barbell squat', tags: ['legs'] });
-    expect(row.data).toMatchObject({ seed_id: 'Barbell_Squat' });
-    // Next run treats it as seeded but keeps all of the user's values.
-    expect(seedExercises(db, [mapSeedExercise(seedEntry())], ctx)).toMatchObject({ unchanged: 1 });
-  });
-
-  it('skips seeded items that were merged away', async () => {
-    seedExercises(db, [mapSeedExercise(seedEntry())], ctx);
-    const seeded = db.select().from(libraryItems).get()!;
-    const keep = await create({ kind: 'exercise', name: 'Back Squat' });
-    await call('POST', '/api/library/merge', { sourceId: seeded.id, targetId: keep.id });
-    expect(seedExercises(db, [mapSeedExercise(seedEntry())], ctx)).toMatchObject({
-      skipped: 1,
-      created: 0,
-    });
   });
 });

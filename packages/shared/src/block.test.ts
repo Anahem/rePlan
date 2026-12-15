@@ -16,24 +16,29 @@ import { jaroWinkler, matchName, satisfiesTags } from './matching.js';
 /** The SPEC §4 example. */
 export const SPEC_EXAMPLE: BlockDefinitionInput = {
   schema_version: 1,
-  kind: 'workout',
-  name: 'Hypertrophy Jan–Mar',
-  purpose_tag: 'hypertrophy',
+  kind: 'skincare',
+  name: 'Barrier repair Jan–Mar',
+  purpose_tag: 'barrier repair',
   duration: { weeks: 10 },
   schedule: {
     pattern: 'weekly',
     days: {
       mon: [
         {
-          key: 'legs',
-          name: 'Legs',
+          key: 'pm',
+          name: 'PM',
           slots: [
-            { key: 'quads', label: 'Quads', tags: ['quads', 'compound'], default: 'Leg Press' },
             {
-              key: 'hams',
-              label: 'Hamstrings',
-              tags: ['hamstrings'],
-              default: 'Romanian Deadlift',
+              key: 'cleanse',
+              label: 'Cleanse',
+              tags: ['cleanser', 'gentle'],
+              default: 'Gel Cleanser',
+            },
+            {
+              key: 'active',
+              label: 'Active',
+              tags: ['retinoid'],
+              default: 'Retinal 0.1%',
             },
           ],
         },
@@ -46,7 +51,7 @@ export const SPEC_EXAMPLE: BlockDefinitionInput = {
       sun: [],
     },
   },
-  rules: ['No legs on two consecutive days'],
+  rules: ['No retinoid and exfoliant the same night'],
 };
 
 const clone = () => JSON.parse(JSON.stringify(SPEC_EXAMPLE)) as Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
@@ -84,7 +89,7 @@ describe('validateDefinition (SPEC §4)', () => {
   it('needs a default or guidance per slot, unique keys and at least one session', () => {
     const def = clone();
     delete def.schedule.days.mon[0].slots[0].default;
-    def.schedule.days.mon[0].slots[1].key = 'quads';
+    def.schedule.days.mon[0].slots[1].key = 'cleanse';
     const r = validateDefinition(def);
     expect(!r.ok && r.issues.map((i) => i.path).sort()).toEqual([
       'schedule.days.mon.0.slots.0.default',
@@ -99,17 +104,14 @@ describe('validateDefinition (SPEC §4)', () => {
   it('accepts daily schedules, guidance-only slots and every duration form', () => {
     const daily = {
       ...clone(),
-      kind: 'diet',
       duration: { open_ended: true },
       schedule: {
         pattern: 'daily',
         sessions: [
           {
-            key: 'lunch',
-            name: 'Lunch',
-            slots: [
-              { key: 'main', label: 'Main', tags: [], guidance: 'Simple carbs + some protein' },
-            ],
+            key: 'am',
+            name: 'AM',
+            slots: [{ key: 'spf', label: 'SPF', tags: [], guidance: 'Two finger lengths' }],
           },
         ],
       },
@@ -121,9 +123,9 @@ describe('validateDefinition (SPEC §4)', () => {
 
   it('normalises tags', () => {
     const def = clone();
-    def.schedule.days.mon[0].slots[0].tags = ['Quads', 'Single Leg'];
+    def.schedule.days.mon[0].slots[0].tags = ['Cleanser', 'Low pH'];
     const r = validateDefinition(def);
-    expect(r.ok && eachSlot(r.definition)[0]!.slot.tags).toEqual(['quads', 'single-leg']);
+    expect(r.ok && eachSlot(r.definition)[0]!.slot.tags).toEqual(['cleanser', 'low-ph']);
   });
 
   it('reports JSON syntax errors', () => {
@@ -140,10 +142,10 @@ describe('slot helpers', () => {
       'schedule.days.mon.0.slots.0',
       'schedule.days.mon.0.slots.1',
     ]);
-    expect(defaultValues(r.definition)).toEqual(['Leg Press', 'Romanian Deadlift']);
-    const mapped = mapDefaults(r.definition, (v) => (v === 'Leg Press' ? 'ID1' : null));
+    expect(defaultValues(r.definition)).toEqual(['Gel Cleanser', 'Retinal 0.1%']);
+    const mapped = mapDefaults(r.definition, (v) => (v === 'Gel Cleanser' ? 'ID1' : null));
     expect(eachSlot(mapped).map((s) => s.slot.default)).toEqual(['ID1', undefined]);
-    expect(defaultValues(r.definition)).toEqual(['Leg Press', 'Romanian Deadlift']); // unchanged
+    expect(defaultValues(r.definition)).toEqual(['Gel Cleanser', 'Retinal 0.1%']); // unchanged
   });
 
   it('makes keys from names', () => {
@@ -172,29 +174,29 @@ describe('dates', () => {
 
 describe('name matching (SPEC §4)', () => {
   const items = [
-    { id: '1', name: 'Bulgarian Split Squat', aliases: [] },
-    { id: '2', name: 'Barbell Squat', aliases: ['Back Squat'] },
-    { id: '3', name: 'Split Squat', aliases: [] },
-    { id: '4', name: 'Leg Press', aliases: [] },
+    { id: '1', name: 'CeraVe Hydrating Cleanser', aliases: [] },
+    { id: '2', name: 'Retinal 0.1%', aliases: ['Retinal'] },
+    { id: '3', name: 'Hydrating Cleanser', aliases: [] },
+    { id: '4', name: 'Gel-Cream', aliases: [] },
   ];
 
   it('matches names and aliases after normalising', () => {
-    expect(matchName('  back   SQUAT ', items)).toMatchObject({ kind: 'match', item: { id: '2' } });
-    expect(matchName('leg-press', items)).toMatchObject({ kind: 'match', item: { id: '4' } });
+    expect(matchName('  RETINAL ', items)).toMatchObject({ kind: 'match', item: { id: '2' } });
+    expect(matchName('gel cream', items)).toMatchObject({ kind: 'match', item: { id: '4' } });
   });
 
-  it('acceptance 2: "  bulgarian   split SQAUT " suggests Bulgarian Split Squat first', () => {
-    const r = matchName('  bulgarian   split SQAUT ', items);
+  it('acceptance 2: "  cerave   hydrating CLEANSRE " suggests CeraVe Hydrating Cleanser first', () => {
+    const r = matchName('  cerave   hydrating CLEANSRE ', items);
     expect(r.kind).toBe('unmatched');
     if (r.kind === 'unmatched') {
-      expect(r.suggestions[0]!.item.name).toBe('Bulgarian Split Squat');
+      expect(r.suggestions[0]!.item.name).toBe('CeraVe Hydrating Cleanser');
       expect(r.suggestions.length).toBeLessThanOrEqual(3);
       for (const s of r.suggestions) expect(s.score).toBeGreaterThanOrEqual(0.8);
     }
   });
 
   it('suggests nothing below 0.8', () => {
-    expect(matchName('Cable Crunch', items)).toEqual({ kind: 'unmatched', suggestions: [] });
+    expect(matchName('Mineral Sunscreen', items)).toEqual({ kind: 'unmatched', suggestions: [] });
   });
 
   it('computes Jaro-Winkler like the reference values', () => {
@@ -204,8 +206,8 @@ describe('name matching (SPEC §4)', () => {
   });
 
   it('checks slot tags', () => {
-    expect(satisfiesTags(['quads', 'compound', 'barbell'], ['quads', 'compound'])).toBe(true);
-    expect(satisfiesTags(['quads'], ['quads', 'compound'])).toBe(false);
+    expect(satisfiesTags(['serum', 'niacinamide', 'am'], ['serum', 'niacinamide'])).toBe(true);
+    expect(satisfiesTags(['serum'], ['serum', 'niacinamide'])).toBe(false);
     expect(satisfiesTags([], [])).toBe(true);
   });
 });
@@ -213,30 +215,29 @@ describe('name matching (SPEC §4)', () => {
 describe('library CSV', async () => {
   const { parseCsv, libraryCsvRowSchema } = await import('./csv.js');
   it('parses quotes, escaped quotes, CRLF and a BOM', () => {
-    expect(parseCsv('﻿name,tags\r\n"Squat, Back","a;""b"""\r\n\r\nPlank,\n')).toEqual([
+    expect(parseCsv('﻿name,tags\r\n"Cleanser, gentle","a;""b"""\r\n\r\nToner,\n')).toEqual([
       ['name', 'tags'],
-      ['Squat, Back', 'a;"b"'],
-      ['Plank', ''],
+      ['Cleanser, gentle', 'a;"b"'],
+      ['Toner', ''],
     ]);
   });
 
-  it('reads rows with ; lists and flexible booleans', () => {
+  it('reads rows with ; lists and optional brand and notes', () => {
     const r = libraryCsvRowSchema.parse({
-      name: 'Lunge',
-      kind: 'Exercise',
-      tags: 'quads; single-leg',
+      name: 'Niacinamide 10%',
+      kind: 'Product',
+      tags: 'serum; niacinamide',
       aliases: '',
-      log_type: '',
-      per_side: 'yes',
-      equipment: '',
-      primary_muscles: 'quadriceps',
+      brand: 'The Ordinary',
+      notes: '',
     });
     expect(r).toMatchObject({
-      kind: 'exercise',
-      tags: ['quads', 'single-leg'],
-      per_side: true,
+      kind: 'product',
+      tags: ['serum', 'niacinamide'],
+      brand: 'The Ordinary',
       aliases: [],
     });
+    expect(r.notes).toBeUndefined();
     expect(libraryCsvRowSchema.safeParse({ name: 'x', kind: 'food' }).success).toBe(false);
   });
 });

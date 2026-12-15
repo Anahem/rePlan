@@ -189,7 +189,6 @@ export function toSummary(db: Conn, row: BlockRow, today?: string): BlockSummary
     activatedAt: row.activatedAt,
     archivedAt: row.archivedAt,
     latestVersion: latest,
-    lockThrough: row.lockThrough,
     pause: today ? currentPause(db, row.id, today) : null,
   };
 }
@@ -289,7 +288,6 @@ export function insertRevision(
   reason: RevisionReason,
   effectiveFrom: string,
   ctx: ActionContext,
-  replanProposalId: string | null = null,
 ): RevisionRow {
   const row: RevisionRow = {
     id: newId(),
@@ -298,7 +296,6 @@ export function insertRevision(
     effectiveFrom,
     reason,
     definition: def as unknown as Record<string, unknown>,
-    replanProposalId,
     createdAt: ctx.now.toISOString(),
   };
   db.insert(blockRevisions).values(row).run();
@@ -336,7 +333,6 @@ export function createDraft(
     endDate: null,
     queuedAfterBlockId: null,
     originBlockId: input.originBlockId ?? null,
-    lockThrough: null,
     createdAt: ctx.now.toISOString(),
     activatedAt: null,
     archivedAt: null,

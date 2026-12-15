@@ -201,25 +201,17 @@ export function reminderMessage(
 ): PushMessage | null {
   const t = kinds.find((k) => k.kind === REMINDER_KIND[name]);
   if (!t) return null;
-  const which = name === 'skincare_am' ? 'am' : name === 'skincare_pm' ? 'pm' : undefined;
+  const which = name === 'skincare_am' ? 'am' : 'pm';
   const open = openSessions(t, which);
   if (open.length === 0) return null;
   const total = open.reduce((n, s) => n + s.open, 0);
   const names = open.map((s) => s.name).join(', ');
-  const base = { url: '/', tag: name };
-  switch (name) {
-    case 'skincare_am':
-    case 'skincare_pm':
-      return {
-        ...base,
-        title: `${which === 'am' ? 'Morning' : 'Evening'} skincare`,
-        body: `${plural(total, 'step')} to log (${names}).`,
-      };
-    case 'workout':
-      return { ...base, title: 'Workout', body: `${names}: ${plural(total, 'exercise')} to log.` };
-    case 'meals':
-      return { ...base, title: 'Meals', body: `${plural(open.length, 'meal')} to log (${names}).` };
-  }
+  return {
+    url: '/',
+    tag: name,
+    title: `${which === 'am' ? 'Morning' : 'Evening'} skincare`,
+    body: `${plural(total, 'step')} to log (${names}).`,
+  };
 }
 
 const METRIC_LOOKBACK_MS = 2 * 24 * 60 * 60 * 1000;
@@ -268,7 +260,7 @@ export async function runReminders(
   const outbox: { name: string; msg: PushMessage }[] = [];
   const mark = (name: string) => (sent[name] = now.date);
 
-  const kindReminders = (['skincare_am', 'skincare_pm', 'workout', 'meals'] as const).filter(
+  const kindReminders = (['skincare_am', 'skincare_pm'] as const).filter(
     (n) => prefs[n] !== null && isDue(prefs[n]!, now, sent[n]),
   );
   const blockEndDue = prefs.block_end !== null && isDue(prefs.block_end, now, sent.block_end);

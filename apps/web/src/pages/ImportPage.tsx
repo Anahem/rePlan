@@ -1,8 +1,8 @@
 import {
   ITEM_KIND_FOR_BLOCK,
-  LOG_TYPES,
   type CsvPreview,
   type ImportFix,
+  type LibraryKind,
   type ImportPreview,
   type UnmatchedName,
 } from '@replan/shared';
@@ -21,13 +21,6 @@ import {
   rejectImport,
 } from '../lib/blocks';
 import { KIND_LABELS, LIBRARY_KEY, listLibrary, splitList } from '../lib/library';
-
-const LOG_TYPE_LABELS: Record<(typeof LOG_TYPES)[number], string> = {
-  weight_reps: 'Weight × reps',
-  bodyweight_reps: 'Bodyweight reps',
-  timed: 'Timed',
-  distance_time: 'Distance and time',
-};
 
 function FileOrPaste({
   label,
@@ -78,8 +71,6 @@ interface FixDraft {
   action: 'map' | 'create' | '';
   itemId: string;
   tags: string;
-  logType: string;
-  perSide: boolean;
 }
 
 function UnmatchedRow({
@@ -89,7 +80,7 @@ function UnmatchedRow({
   onChange,
 }: {
   u: UnmatchedName;
-  itemKind: 'exercise' | 'product' | 'staple';
+  itemKind: LibraryKind;
   fix: FixDraft;
   onChange: (f: FixDraft) => void;
 }) {
@@ -180,33 +171,6 @@ function UnmatchedRow({
               onChange={(e) => onChange({ ...fix, tags: e.target.value })}
             />
           </label>
-          {itemKind === 'exercise' && (
-            <>
-              <label className="block text-sm font-medium">
-                Log type
-                <select
-                  aria-label={`Log type for ${label}`}
-                  className={inputClass}
-                  value={fix.logType}
-                  onChange={(e) => onChange({ ...fix, logType: e.target.value })}
-                >
-                  {LOG_TYPES.map((t) => (
-                    <option key={t} value={t}>
-                      {LOG_TYPE_LABELS[t]}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <label className="flex items-center gap-2 text-sm">
-                <input
-                  type="checkbox"
-                  checked={fix.perSide}
-                  onChange={(e) => onChange({ ...fix, perSide: e.target.checked })}
-                />
-                Per side (reps counted per side)
-              </label>
-            </>
-          )}
         </div>
       )}
     </li>
@@ -216,15 +180,7 @@ function UnmatchedRow({
 function toFix(f: FixDraft): ImportFix | null {
   if (f.action === 'map') return f.itemId ? { action: 'map', itemId: f.itemId } : null;
   if (f.action === 'create') {
-    const fix: Extract<ImportFix, { action: 'create' }> = {
-      action: 'create',
-      tags: splitList(f.tags),
-    };
-    if (f.logType) {
-      fix.log_type = f.logType as (typeof LOG_TYPES)[number];
-      fix.per_side = f.perSide;
-    }
-    return fix;
+    return { action: 'create', tags: splitList(f.tags) };
   }
   return null;
 }
@@ -254,8 +210,6 @@ function BlockImport() {
               action: u.suggestions.length ? 'map' : 'create',
               itemId: u.suggestions[0]?.id ?? '',
               tags: u.tags.join(', '),
-              logType: p.definition?.kind === 'workout' ? 'weight_reps' : '',
-              perSide: false,
             } satisfies FixDraft,
           ]),
         ),
@@ -291,7 +245,7 @@ function BlockImport() {
   });
 
   const allFixed = preview?.unmatched.every((u) => fixes[u.name] && toFix(fixes[u.name]!)) ?? false;
-  const itemKind = preview?.definition ? ITEM_KIND_FOR_BLOCK[preview.definition.kind] : 'exercise';
+  const itemKind = preview?.definition ? ITEM_KIND_FOR_BLOCK[preview.definition.kind] : 'product';
 
   return (
     <div className="space-y-4">
@@ -441,8 +395,8 @@ function LibraryCsvImport() {
     <div className="space-y-4">
       <Card>
         <p className="mb-3 text-xs text-slate-500 dark:text-slate-400">
-          Columns: <code>name,kind,tags,aliases,log_type,per_side,equipment,primary_muscles</code>.
-          Separate list values with <code>;</code>.
+          Columns: <code>name,kind,tags,aliases,brand,notes</code>. Separate list values with{' '}
+          <code>;</code>.
         </p>
         <FileOrPaste
           label="Library CSV"

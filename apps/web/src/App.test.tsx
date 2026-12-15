@@ -1,4 +1,4 @@
-import type { AuthState } from '@replan/shared';
+import { BLOCK_KINDS, type AuthState } from '@replan/shared';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { cleanup, render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
@@ -28,14 +28,12 @@ function stubServer(state: AuthState) {
         date: '2026-11-23',
         today: '2026-11-23',
         endingSoon: [],
-        kinds: ['workout', 'skincare', 'diet'].map((kind) => ({
+        kinds: BLOCK_KINDS.map((kind) => ({
           kind,
           block: null,
           plan: null,
           logs: [],
           items: {},
-          prefill: {},
-          staples: [],
         })),
       });
     }
@@ -67,7 +65,7 @@ describe('App shell', () => {
     const labels = Array.from(nav.querySelectorAll('a')).map((a) => a.textContent);
     expect(labels).toEqual(['Today', 'Timeline', 'Blocks', 'Analysis', 'More']);
     expect(screen.getByRole('heading', { name: 'Today' })).toBeTruthy();
-    expect(await screen.findAllByText('No active plan')).toHaveLength(3);
+    expect(await screen.findAllByText('No active plan')).toHaveLength(BLOCK_KINDS.length);
     // Every request carries the device time zone.
     const init = fetchMock.mock.calls[0]![1]!;
     expect(Object.keys(init.headers as Record<string, string>)).toContain('x-timezone');

@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { LIBRARY_KINDS, LOG_TYPES } from './library.js';
+import { LIBRARY_KINDS } from './library.js';
 
 /**
  * RFC 4180-style CSV: commas, double-quoted fields with "" escapes, CRLF or LF.
@@ -38,16 +38,7 @@ export function parseCsv(text: string): string[][] {
 }
 
 /** SPEC §4: library CSV columns; lists inside a cell are separated by `;`. */
-export const LIBRARY_CSV_COLUMNS = [
-  'name',
-  'kind',
-  'tags',
-  'aliases',
-  'log_type',
-  'per_side',
-  'equipment',
-  'primary_muscles',
-] as const;
+export const LIBRARY_CSV_COLUMNS = ['name', 'kind', 'tags', 'aliases', 'brand', 'notes'] as const;
 
 const list = z
   .string()
@@ -64,23 +55,12 @@ export const libraryCsvRowSchema = z.object({
   name: z.string().trim().min(1, 'Name is required').max(120),
   kind: z.preprocess(
     (v) => (typeof v === 'string' ? v.trim().toLowerCase() : v),
-    z.enum(LIBRARY_KINDS, { message: 'Kind must be exercise, product or staple' }),
+    z.enum(LIBRARY_KINDS, { message: `Kind must be ${LIBRARY_KINDS.join(' or ')}` }),
   ),
   tags: list,
   aliases: list,
-  log_type: z.preprocess(blankToUndefined, z.enum(LOG_TYPES).optional()),
-  per_side: z.preprocess(
-    (v) => {
-      const s = typeof v === 'string' ? v.trim().toLowerCase() : v;
-      if (s === undefined || s === '') return undefined;
-      if (['true', 'yes', 'y', '1'].includes(String(s))) return true;
-      if (['false', 'no', 'n', '0'].includes(String(s))) return false;
-      return s;
-    },
-    z.boolean({ message: 'per_side must be true or false' }).optional(),
-  ),
-  equipment: z.preprocess(blankToUndefined, z.string().trim().max(80).optional()),
-  primary_muscles: list,
+  brand: z.preprocess(blankToUndefined, z.string().trim().max(500).optional()),
+  notes: z.preprocess(blankToUndefined, z.string().trim().max(500).optional()),
 });
 export type LibraryCsvRow = z.infer<typeof libraryCsvRowSchema>;
 

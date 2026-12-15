@@ -42,12 +42,11 @@ afterEach(async () => {
 });
 
 describe('settings (SPEC §6)', () => {
-  it('reads the defaults with the AI cap and a push key', async () => {
+  it('reads the defaults and a push key', async () => {
     const res = await t.call('GET', '/api/settings');
     expect(res.statusCode, res.body).toBe(200);
     const s = settingsResponseSchema.parse(res.json());
     expect(s.settings).toEqual(DEFAULT_SETTINGS);
-    expect(s.ai).toEqual({ capGbp: 5, spentGbp: 0, available: false });
     expect(s.push.publicKey).toMatch(/^[A-Za-z0-9_-]{80,}$/);
     expect(s.push.devices).toBe(0);
     // The key pair is made once.
@@ -60,7 +59,7 @@ describe('settings (SPEC §6)', () => {
       day_end_hour: 4,
       swap_prompts: {
         ...DEFAULT_SETTINGS.swap_prompts,
-        diet: { mode: 'consecutive', threshold: 5 },
+        skincare: { mode: 'total', threshold: 5 },
       },
       purpose_tags: ['cut', 'bulk'],
     });
@@ -68,7 +67,7 @@ describe('settings (SPEC §6)', () => {
     const s = settingsResponseSchema.parse(res.json()).settings;
     expect(s.day_end_hour).toBe(4);
     expect(s.block_end_reminder_days).toBe(7);
-    expect(getSetting(t.db, 'swap_prompts').diet).toEqual({ mode: 'consecutive', threshold: 5 });
+    expect(getSetting(t.db, 'swap_prompts').skincare).toEqual({ mode: 'total', threshold: 5 });
     const ev = t.db.select().from(events).where(eq(events.type, 'settings.changed')).all();
     expect(ev).toHaveLength(1);
     expect(ev[0]!.payload).toEqual({

@@ -5,19 +5,13 @@ import {
   currentLogs,
   daysBetween,
   logPayloadSchema,
-  payloadIssues,
-  prefillFor,
   rankAlternatives,
   resolveMerged,
-  isLocked,
   isPaused,
   writeKind,
   type BlockKind,
   type LogCreateBody,
   type LogDeleteBody,
-  type LogType,
-  type Prefill,
-  type PrefillCandidate,
   type SlotLog,
   type SwapResponse,
   type TodayBlock,
@@ -26,7 +20,7 @@ import {
   logCreateBodySchema,
   logDeleteBodySchema,
 } from '@replan/shared';
-import { and, asc, eq, inArray, isNull } from 'drizzle-orm';
+import { and, eq, inArray, isNull } from 'drizzle-orm';
 import { runTransitions, todayFor, type BlockRow } from '../blocks/service.js';
 import type { Conn } from '../db/index.js';
 import { blocks, libraryItems, slotLogs } from '../db/schema.js';
@@ -52,20 +46,17 @@ export function toLog(row: LogRow): SlotLog {
     plannedItemId: row.plannedItemId,
     actualItemId: row.actualItemId,
     status: row.status,
-    detailLevel: row.detailLevel,
     payload: logPayloadSchema.parse(row.payload),
     loggedAt: row.loggedAt,
     tz: row.tz,
     version: row.version,
     supersedesId: row.supersedesId,
     deleted: row.deleted,
-    valueSource: row.valueSource,
-    aiEstimate: (row.aiEstimate as SlotLog['aiEstimate']) ?? null,
   };
 }
 
 // ---------------------------------------------------------------------------
-// Items and prefill
+// Items
 
 function itemsById(db: Conn, ids: Iterable<string>): Map<string, ItemRow> {
   const list = [...new Set(ids)];
@@ -81,73 +72,13 @@ function itemsById(db: Conn, ids: Iterable<string>): Map<string, ItemRow> {
 }
 
 function toItem(row: ItemRow): TodayItem {
-  const d = row.data as Record<string, unknown>;
   return {
     id: row.id,
     name: row.name,
     kind: row.kind,
     tags: row.tags,
     archived: row.archivedAt !== null,
-    logType:
-      row.kind === 'exercise' ? ((d.log_type as LogType | undefined) ?? 'weight_reps') : null,
-    perSide: d.per_side === true,
-    equipment: typeof d.equipment === 'string' ? d.equipment : null,
   };
-}
-
-/** Current logs of these items in any block, with the versions that superseded them. */
-function itemLogs(db: Conn, itemIds: string[]): LogRow[] {
-  if (!itemIds.length) return [];
-  const all = new Map<string, LogRow>();
-  let frontier = db.select().from(slotLogs).where(inArray(slotLogs.actualItemId, itemIds)).all();
-  while (frontier.length) {
-    const fresh = frontier.filter((r) => !all.has(r.id));
-    fresh.forEach((r) => all.set(r.id, r));
-    if (!fresh.length) break;
-    frontier = db
-      .select()
-      .from(slotLogs)
-      .where(
-        inArray(
-          slotLogs.supersedesId,
-          fresh.map((r) => r.id),
-        ),
-      )
-      .all();
-  }
-  return currentLogs([...all.values()]);
-}
-
-/**
- * SPEC §5.6 prefill for each item, relative to `blockId`. Logs of this block on
- * `date` are left out, so editing today's log shows the time before.
- */
-export function prefillMany(
-  db: Conn,
-  itemIds: string[],
-  blockId: string,
-  date: string,
-): Record<string, Prefill> {
-  const ids = [...new Set(itemIds)];
-  const logs = itemLogs(db, ids);
-  const blockIds = [...new Set(logs.map((l) => l.blockId))];
-  const blockRows = new Map(
-    (blockIds.length ? db.select().from(blocks).where(inArray(blocks.id, blockIds)).all() : []).map(
-      (b) => [b.id, b],
-    ),
-  );
-  const out: Record<string, Prefill> = {};
-  for (const id of ids) {
-    const candidates: PrefillCandidate[] = logs
-      .filter((l) => l.actualItemId === id && !(l.blockId === blockId && l.date === date))
-      .map((l) => ({
-        log: toLog(l),
-        blockName: blockRows.get(l.blockId)?.name ?? '',
-        purposeTag: blockRows.get(l.blockId)?.purposeTag ?? null,
-      }));
-    out[id] = prefillFor(candidates, blockId);
-  }
-  return out;
 }
 
 // ---------------------------------------------------------------------------
@@ -196,8 +127,6 @@ export function todayView(db: Conn, date: string | undefined, ctx: ActionContext
       plan: null,
       logs: [],
       items: {},
-      prefill: {},
-      staples: [],
     };
     if (!block) return empty;
     if (block.status === 'active') {
@@ -226,22 +155,6 @@ export function todayView(db: Conn, date: string | undefined, ctx: ActionContext
     const items = Object.fromEntries(
       [...itemsById(db, mentioned).values()].map((r) => [r.id, toItem(r)]),
     );
-    const staples =
-      kind === 'diet'
-        ? db
-            .select({ id: libraryItems.id, name: libraryItems.name })
-            .from(libraryItems)
-            .where(
-              and(
-                eq(libraryItems.kind, 'staple'),
-                isNull(libraryItems.archivedAt),
-                isNull(libraryItems.mergedIntoId),
-              ),
-            )
-            .orderBy(asc(libraryItems.name))
-            .limit(50)
-            .all()
-        : [];
     return {
       kind,
       block: {
@@ -251,15 +164,12 @@ export function todayView(db: Conn, date: string | undefined, ctx: ActionContext
         status: block.status,
         startDate: block.startDate,
         endDate: block.endDate,
-        lockThrough: block.lockThrough,
         pause: currentPause(db, block.id, today),
       },
       paused: isPaused(day, blockPauseRows(db, block.id)),
       plan,
       logs,
       items,
-      prefill: kind === 'workout' ? prefillMany(db, Object.keys(items), block.id, day) : {},
-      staples,
     };
   });
   return { date: day, today, kinds, endingSoon, prompts: pendingPrompts(db) };
@@ -377,12 +287,10 @@ export function createLog(
     }
     const version = prev ? prev.version + 1 : 1;
 
-    // SPEC §5.5: late logs need the active block and an unlocked date; corrections don't.
+    // SPEC §5.5: late logs need the active block; corrections don't.
     const write = writeKind(body.date, today, prev && !prev.deleted ? prev.status : null);
-    const afterLock = isLocked(body.date, block.lockThrough);
-    if (write !== 'correction') {
-      if (block.status !== 'active') throw new ApiError(409, 'block_archived');
-      if (write === 'late' && afterLock) throw new ApiError(409, 'locked');
+    if (write !== 'correction' && block.status !== 'active') {
+      throw new ApiError(409, 'block_archived');
     }
 
     let actual: ItemRow | null = null;
@@ -402,17 +310,6 @@ export function createLog(
     if (slotKey === null && body.status !== 'done')
       bad('status', 'Extra sessions are logged as done');
 
-    const logType =
-      actual?.kind === 'exercise'
-        ? (((actual.data as Record<string, unknown>).log_type as LogType | undefined) ??
-          'weight_reps')
-        : 'weight_reps';
-    const issues = payloadIssues(block.kind, body.status, body.detail_level, body.payload, logType);
-    if (body.status !== 'skipped_intentional' && block.kind === 'workout' && !actual) {
-      issues.push({ path: 'actual_item_id', message: 'A workout log needs an exercise' });
-    }
-    if (issues.length) throw new ApiError(400, 'bad_request', issues);
-
     const row: LogRow = {
       id: body.id,
       blockId: block.id,
@@ -427,10 +324,7 @@ export function createLog(
         (write === 'late' || (write === 'correction' && prev?.status === 'late_logged'))
           ? 'late_logged'
           : body.status,
-      detailLevel: block.kind === 'workout' ? body.detail_level : 'full',
       payload: body.payload as unknown as Record<string, unknown>,
-      valueSource: 'manual',
-      aiEstimate: null,
       loggedAt: new Date(body.logged_at).toISOString(),
       tz: ctx.tz,
       version,
@@ -457,11 +351,7 @@ export function createLog(
     };
     if (write === 'late') ev('log.late', { ...summary, supersedes_id: prev?.id ?? null });
     else if (prev) {
-      ev('log.edited', {
-        ...summary,
-        supersedes_id: prev.id,
-        ...(afterLock ? { after_lock: true } : {}),
-      });
+      ev('log.edited', { ...summary, supersedes_id: prev.id });
     } else ev('log.created', summary);
     const isSwap = !!row.actualItemId && !!planned && row.actualItemId !== planned;
     if (isSwap && prev?.actualItemId !== row.actualItemId) {
@@ -481,7 +371,6 @@ export function deleteLog(db: Conn, id: string, raw: LogDeleteBody, ctx: ActionC
     const prev = findLog(tx, id);
     if (!prev) throw new ApiError(404, 'not_found');
     if (prev.status === 'missed' || prev.status === 'paused') throw new ApiError(409, 'not_a_log');
-    const block = requireBlock(tx, prev.blockId);
     const row: LogRow = {
       ...prev,
       id: body.id,
@@ -501,7 +390,6 @@ export function deleteLog(db: Conn, id: string, raw: LogDeleteBody, ctx: ActionC
         date: row.date,
         supersedes_id: prev.id,
         version: row.version,
-        ...(isLocked(row.date, block.lockThrough) ? { after_lock: true } : {}),
       },
       tz: ctx.tz,
       at: ctx.now,
@@ -530,18 +418,13 @@ export function swapOptions(
     .from(libraryItems)
     .where(and(eq(libraryItems.kind, kind), isNull(libraryItems.mergedIntoId)))
     .all();
-  const candidates = rows.map((r) => {
-    const d = r.data as Record<string, unknown>;
-    return {
-      row: r,
-      id: r.id,
-      name: r.name,
-      tags: r.tags,
-      archived: r.archivedAt !== null,
-      movementPattern: typeof d.movement_pattern === 'string' ? d.movement_pattern : null,
-      equipment: typeof d.equipment === 'string' ? d.equipment : null,
-    };
-  });
+  const candidates = rows.map((r) => ({
+    row: r,
+    id: r.id,
+    name: r.name,
+    tags: r.tags,
+    archived: r.archivedAt !== null,
+  }));
   const planned = candidates.find((c) => c.id === slot.item_id) ?? null;
   const used = new Map<string, string>();
   const history = currentLogs(
@@ -567,22 +450,10 @@ export function swapOptions(
     id: c.id,
     name: c.name,
     tags: c.tags,
-    equipment: c.equipment,
-    movementPattern: c.movementPattern,
     lastUsed: used.get(c.id) ?? null,
   }));
   return {
     options,
-    equipment: [...new Set(options.map((o) => o.equipment).filter((e): e is string => !!e))].sort(),
     items: Object.fromEntries(ranked.map((c) => [c.id, toItem(c.row)])),
-    prefill:
-      block.kind === 'workout'
-        ? prefillMany(
-            db,
-            options.map((o) => o.id),
-            block.id,
-            q.date,
-          )
-        : {},
   };
 }

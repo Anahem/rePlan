@@ -22,7 +22,6 @@ The day-to-day loop (PC, GitHub, server) is in [`WORKFLOW.md`](WORKFLOW.md).
 - The VPS, ordered with Ubuntu 24.04 LTS and your SSH public key added.
 - A Tailscale account (free plan), with the Tailscale app on your laptop and iPhone.
 - A password manager for the secrets this guide creates.
-- An Anthropic Console account with an API key, for Replan.
 - A free [healthchecks.io](https://healthchecks.io) account, for uptime alerts.
 - Somewhere off the server for backups: an S3-compatible bucket (OVHcloud Object Storage,
   Backblaze B2, Cloudflare R2) or your PC over Tailscale.
@@ -155,19 +154,16 @@ nano .env
 
 Fill in:
 
-| Variable             | Value                                                                                |
-| -------------------- | ------------------------------------------------------------------------------------ |
-| `ORIGIN`             | `https://tracker.<tailnet>.ts.net`                                                   |
-| `RP_ID`              | `tracker.<tailnet>.ts.net`                                                           |
-| `SESSION_SECRET`     | the `openssl` output                                                                 |
-| `ANTHROPIC_API_KEY`  | from the [Anthropic Console](https://console.anthropic.com) → API keys (see step 11) |
-| `AI_MONTHLY_CAP_GBP` | `5`, or your own cap                                                                 |
-| `DEFAULT_TZ`         | `Europe/London`                                                                      |
-| `HEALTHCHECK_URL`    | leave empty for now (step 13)                                                        |
-| `BACKUP_REMOTE`      | leave empty for now (step 14)                                                        |
+| Variable          | Value                              |
+| ----------------- | ---------------------------------- |
+| `ORIGIN`          | `https://tracker.<tailnet>.ts.net` |
+| `RP_ID`           | `tracker.<tailnet>.ts.net`         |
+| `SESSION_SECRET`  | the `openssl` output               |
+| `DEFAULT_TZ`      | `Europe/London`                    |
+| `HEALTHCHECK_URL` | leave empty for now (step 13)      |
+| `BACKUP_REMOTE`   | leave empty for now (step 14)      |
 
-Leave `AI_MODEL` and the price overrides empty. Never commit `.env` or paste it anywhere.
-Save `SESSION_SECRET` and the API key in your password manager.
+Never commit `.env` or paste it anywhere. Save `SESSION_SECRET` in your password manager.
 
 ## 8. Start the app
 
@@ -213,29 +209,16 @@ answers. The first request can take a few seconds while the certificate is issue
 
 **Check:** the Home Screen app opens on Today, signed in.
 
-## 11. Replan's AI key and spending limit
+## 11. (Removed: Replan's AI key)
 
-If you skipped the key in step 7, add `ANTHROPIC_API_KEY` to `.env` now, then:
+Replan was removed on 2026-12-16 (DECISIONS.md #94), so there is no AI key to add. If an
+older `.env` still has `ANTHROPIC_API_KEY` or `AI_*` lines, the app ignores them; delete them
+and revoke the key in the Anthropic Console if one was ever made.
 
-```sh
-docker compose up -d --force-recreate app
-```
+## 12. (Removed: exercise seed)
 
-In the Anthropic Console, set a monthly spend limit under **Settings → Limits** as well. The
-app has its own cap (`AI_MONTHLY_CAP_GBP`), and the Console limit is the backstop.
-
-**Check:** More → Settings → Replan no longer says "not set up".
-
-## 12. Seed the exercise library (once)
-
-```sh
-docker compose exec app node dist/cli/seed-exercises.js
-```
-
-It downloads the pinned free-exercise-db file and checks its SHA-256. It is safe to run
-again, and it never overwrites your edits.
-
-**Check:** it prints "Seeded 876 exercises: 876 new, …", and More → Library lists them.
+Workouts and the exercise library were removed on 2026-12-16 (DECISIONS.md #95). Nothing to
+seed.
 
 ## 13. Uptime and disk alerts
 
@@ -416,15 +399,14 @@ ssh -o ConnectTimeout=5 ubuntu@<public-ip>   # must time out
 
 **Real-iPhone test (M9).** In the Home Screen app, go through this list and note anything odd:
 
-1. Today: log a workout set, a skincare step and a meal. Swap an item. Skip a slot on
+1. Today: tick a skincare step as done, add a note to one, swap an item. Skip a slot on
    purpose.
 2. Turn on Aeroplane Mode, log something, turn it off. It syncs once, without duplicates.
 3. Journal: add a photo from the camera. It uploads, and the timeline shows it.
-4. Replan: press it with a change pending, then accept or reject the proposal.
-5. Analysis: the charts show and respond to taps. Export: the ZIP downloads and opens in
+4. Analysis: the charts show and respond to taps. Export: the ZIP downloads and opens in
    Excel on the laptop.
-6. Notifications: a test arrives with the phone locked.
-7. Lock and reopen the app the next day: you are still signed in, and Face ID works after
+5. Notifications: a test arrives with the phone locked.
+6. Lock and reopen the app the next day: you are still signed in, and Face ID works after
    signing out.
 
 Send the results back to Claude, so they go in `PROGRESS.md`.
@@ -549,6 +531,29 @@ scripts/restore.sh --file data/backups/pre-deploy-<old>.db --apply
 
 Once a fix is merged, `git checkout main` and run the deploy script again. It refuses to run
 while the server is not on `main`, so this step can't be forgotten.
+
+**The workout and diet removal (2026-12-16, migration `0006`).** This deploy deletes data:
+every workout and diet block with its logs, plans and journal posts, and every exercise and
+diet staple in the library. Before deploying it, copy the database off the server, as well as
+the snapshot `deploy.sh` takes:
+
+```sh
+# on the server
+cd /srv/tracker
+docker compose exec -T app node dist/cli/backup.js /data/backups/before-overhaul.db
+```
+
+```powershell
+# on the PC
+scp anahem@tracker:/srv/tracker/data/backups/before-overhaul.db .
+```
+
+After the deploy, list the photo files of the deleted posts, then delete them:
+
+```sh
+docker compose exec app node dist/cli/prune-photos.js --dry-run
+docker compose exec app node dist/cli/prune-photos.js
+```
 
 ## Restoring for real
 

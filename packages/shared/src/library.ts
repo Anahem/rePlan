@@ -1,28 +1,11 @@
 import { z } from 'zod';
 
 /** Library item kinds (SPEC §3). */
-export const LIBRARY_KINDS = ['exercise', 'product', 'staple'] as const;
+export const LIBRARY_KINDS = ['product'] as const;
 export type LibraryKind = (typeof LIBRARY_KINDS)[number];
 
-export const LIBRARY_SOURCES = ['seed', 'user', 'import'] as const;
+export const LIBRARY_SOURCES = ['user', 'import'] as const;
 export type LibrarySource = (typeof LIBRARY_SOURCES)[number];
-
-export const LOG_TYPES = ['weight_reps', 'bodyweight_reps', 'timed', 'distance_time'] as const;
-export type LogType = (typeof LOG_TYPES)[number];
-
-export const MOVEMENT_PATTERNS = [
-  'squat',
-  'hinge',
-  'lunge',
-  'horizontal_push',
-  'vertical_push',
-  'horizontal_pull',
-  'vertical_pull',
-  'carry',
-  'core',
-  'isolation',
-] as const;
-export type MovementPattern = (typeof MOVEMENT_PATTERNS)[number];
 
 /** Version of the `library_items.data` JSON (SPEC §3: JSON columns carry a schema_version). */
 export const LIBRARY_DATA_VERSION = 1;
@@ -44,7 +27,7 @@ export function normalizeName(name: string): string {
     .trim();
 }
 
-/** A tag: lowercase, spaces as hyphens (SPEC §3, §11). Empty input gives "". */
+/** A tag: lowercase, spaces as hyphens (SPEC §3). Empty input gives "". */
 export function normalizeTag(tag: string): string {
   return tag.normalize('NFKC').trim().toLowerCase().replace(/\s+/g, '-').replace(/-+/g, '-');
 }
@@ -73,22 +56,6 @@ export function cleanAliases(aliases: readonly string[], name: string): string[]
 
 const optionalText = z.string().trim().max(500).nullable().default(null);
 
-export const exerciseDataSchema = z.object({
-  schema_version: z.literal(LIBRARY_DATA_VERSION).default(LIBRARY_DATA_VERSION),
-  log_type: z.enum(LOG_TYPES).default('weight_reps'),
-  per_side: z.boolean().default(false),
-  primary_muscles: z.array(z.string().trim().min(1).max(40)).max(20).default([]),
-  secondary_muscles: z.array(z.string().trim().min(1).max(40)).max(20).default([]),
-  movement_pattern: z.enum(MOVEMENT_PATTERNS).nullable().default(null),
-  equipment: optionalText,
-  category: optionalText,
-  /** free-exercise-db `id`, for seeded items (SPEC §11). */
-  seed_id: z.string().optional(),
-  /** Fields the user changed on a seeded item; the seed never overwrites them. */
-  edited_fields: z.array(z.string()).optional(),
-});
-export type ExerciseData = z.infer<typeof exerciseDataSchema>;
-
 export const productDataSchema = z.object({
   schema_version: z.literal(LIBRARY_DATA_VERSION).default(LIBRARY_DATA_VERSION),
   brand: optionalText,
@@ -96,20 +63,11 @@ export const productDataSchema = z.object({
 });
 export type ProductData = z.infer<typeof productDataSchema>;
 
-export const stapleDataSchema = z.object({
-  schema_version: z.literal(LIBRARY_DATA_VERSION).default(LIBRARY_DATA_VERSION),
-  unit: optionalText,
-  notes: optionalText,
-});
-export type StapleData = z.infer<typeof stapleDataSchema>;
-
 export const LIBRARY_DATA_SCHEMAS = {
-  exercise: exerciseDataSchema,
   product: productDataSchema,
-  staple: stapleDataSchema,
 } as const;
 
-export type LibraryData = ExerciseData | ProductData | StapleData;
+export type LibraryData = ProductData;
 
 /** Validates `data` for `kind`, filling defaults. Throws a ZodError on bad input. */
 export function parseLibraryData(kind: LibraryKind, data: unknown): LibraryData {
