@@ -205,7 +205,6 @@ answers. The first request can take a few seconds while the certificate is issue
 4. The app shows **10 recovery codes** once. Save them in your password manager. Each one
    signs in once if the passkey is ever lost.
 5. Tap **Share → Add to Home Screen**, then open rePlan from the Home Screen from now on.
-   Notifications only work in the Home Screen app.
 
 **Check:** the Home Screen app opens on Today, signed in.
 
@@ -380,11 +379,10 @@ A failed backup or monthly restore test sends a `/fail` ping, which emails you, 
 `HEALTHCHECK_URL` (or `BACKUP_HEALTHCHECK_URL`) is set (step 13). Without it, failures are
 only in the logs, so step 13 is worth the five minutes.
 
-## 16. Notifications
+## 16. (Removed: notifications)
 
-In the Home Screen app, go to **More → Settings → Notifications → Turn on notifications**,
-allow them, then tap **Send a test**. Set the reminder times on the same screen. A
-reminder only arrives when something is still to log.
+Reminders and push notifications were removed on 2026-12-16 (DECISIONS.md #96). Nothing to
+turn on.
 
 ## 17. Final checks
 
@@ -405,8 +403,7 @@ ssh -o ConnectTimeout=5 ubuntu@<public-ip>   # must time out
 3. Journal: add a photo from the camera. It uploads, and the timeline shows it.
 4. Analysis: the charts show and respond to taps. Export: the ZIP downloads and opens in
    Excel on the laptop.
-5. Notifications: a test arrives with the phone locked.
-6. Lock and reopen the app the next day: you are still signed in, and Face ID works after
+5. Lock and reopen the app the next day: you are still signed in, and Face ID works after
    signing out.
 
 Send the results back to Claude, so they go in `PROGRESS.md`.
@@ -572,19 +569,18 @@ starts the app again. On a new server, do steps 1 to 9 and 14 first.
 
 ## Troubleshooting
 
-| Symptom                             | Look at                                                                          |
-| ----------------------------------- | -------------------------------------------------------------------------------- |
-| App won't start                     | `docker compose logs app`: config errors name the variable                       |
-| Passkey fails with "invalid domain" | `ORIGIN` and `RP_ID` must match the address in Safari exactly                    |
-| Address doesn't load on the phone   | Tailscale on? `tailscale serve status` on the server                             |
-| No notifications                    | Home Screen app, not Safari; iPhone Settings → Notifications → rePlan; send test |
-| healthchecks.io says down           | `tail /srv/tracker/logs/monitor.log`                                             |
-| Backup failed email                 | `tail -50 /srv/tracker/logs/backup.log` (monthly test: `logs/restore.log`)       |
-| Deploy failed                       | `tail -80 /srv/tracker/logs/deploy.log`; see Updates → If a deploy fails         |
-| Deploy: `~/.docker` permission      | `sudo chown -R anahem:anahem /home/anahem/.docker`, then deploy again (below)    |
-| Disk filling up                     | `docker system prune` (old images); `du -sh data/*`                              |
-| Lost the passkey                    | Sign-in screen → **Use a recovery code**, then create a new passkey              |
-| Lost every passkey and code         | Ask Claude: it needs a one-off server command, and your data stays               |
+| Symptom                             | Look at                                                                       |
+| ----------------------------------- | ----------------------------------------------------------------------------- |
+| App won't start                     | `docker compose logs app`: config errors name the variable                    |
+| Passkey fails with "invalid domain" | `ORIGIN` and `RP_ID` must match the address in Safari exactly                 |
+| Address doesn't load on the phone   | Tailscale on? `tailscale serve status` on the server                          |
+| healthchecks.io says down           | `tail /srv/tracker/logs/monitor.log`                                          |
+| Backup failed email                 | `tail -50 /srv/tracker/logs/backup.log` (monthly test: `logs/restore.log`)    |
+| Deploy failed                       | `tail -80 /srv/tracker/logs/deploy.log`; see Updates → If a deploy fails      |
+| Deploy: `~/.docker` permission      | `sudo chown -R anahem:anahem /home/anahem/.docker`, then deploy again (below) |
+| Disk filling up                     | `docker system prune` (old images); `du -sh data/*`                           |
+| Lost the passkey                    | Sign-in screen → **Use a recovery code**, then create a new passkey           |
+| Lost every passkey and code         | Ask Claude: it needs a one-off server command, and your data stays            |
 
 **Deploy fails with "permission denied" under `~/.docker`.** If `docker` was ever run with
 `sudo` as `anahem`, files in `/home/anahem/.docker` (the Docker client's config and buildx

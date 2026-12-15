@@ -1,4 +1,4 @@
-import { METRIC_KINDS, WEEKDAYS, type MetricKind, type MetricReminder } from '@replan/shared';
+import { METRIC_KINDS, type MetricKind } from '@replan/shared';
 import { useState } from 'react';
 import { Button, ErrorText, inputClass } from '../../components/ui';
 import { errorText } from '../../lib/blocks';
@@ -15,10 +15,9 @@ export interface MetricFormValue {
   valueKind: MetricKind;
   scaleMin: string;
   scaleMax: string;
-  reminder: MetricReminder;
 }
 
-/** Name, unit, kind (fixed after creation), scale bounds and reminder. */
+/** Name, unit, kind (fixed after creation) and scale bounds. */
 export function MetricForm({
   initial,
   kindFixed,
@@ -36,7 +35,6 @@ export function MetricForm({
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const set = (patch: Partial<MetricFormValue>) => setV((cur) => ({ ...cur, ...patch }));
-  const reminderTime = v.reminder.type === 'none' ? '08:00' : v.reminder.time;
 
   const submit = async () => {
     setError('');
@@ -109,68 +107,6 @@ export function MetricForm({
             />
           </label>
         </div>
-      )}
-      <div className="grid grid-cols-2 gap-2">
-        <label className="block text-sm font-medium">
-          Reminder
-          <select
-            className={inputClass}
-            value={v.reminder.type}
-            onChange={(e) => {
-              const type = e.target.value as MetricReminder['type'];
-              set({
-                reminder:
-                  type === 'none'
-                    ? { type }
-                    : type === 'daily'
-                      ? { type, time: reminderTime }
-                      : { type, weekday: 'mon', time: reminderTime },
-              });
-            }}
-          >
-            <option value="none">None</option>
-            <option value="daily">Daily</option>
-            <option value="weekly">Weekly</option>
-          </select>
-        </label>
-        {v.reminder.type !== 'none' && (
-          <label className="block text-sm font-medium">
-            At
-            <input
-              type="time"
-              className={inputClass}
-              value={reminderTime}
-              onChange={(e) =>
-                set({ reminder: { ...v.reminder, time: e.target.value } as MetricReminder })
-              }
-            />
-          </label>
-        )}
-      </div>
-      {v.reminder.type === 'weekly' && (
-        <label className="block text-sm font-medium">
-          On
-          <select
-            className={inputClass}
-            value={v.reminder.weekday}
-            onChange={(e) =>
-              set({
-                reminder: { ...v.reminder, weekday: e.target.value } as MetricReminder,
-              })
-            }
-          >
-            {WEEKDAYS.map((d) => (
-              <option key={d} value={d}>
-                {d[0]!.toUpperCase() + d.slice(1)}
-              </option>
-            ))}
-          </select>
-        </label>
-      )}
-      {v.reminder.type !== 'none' && (
-        <p className="text-xs text-slate-500 dark:text-slate-400">
-          Reminders arrive as notifications once they are turned on in Settings.
-        </p>
       )}
       <ErrorText>{error}</ErrorText>
       <div className={onCancel ? 'grid grid-cols-2 gap-2' : ''}>

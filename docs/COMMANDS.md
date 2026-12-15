@@ -155,26 +155,25 @@ The app is a PWA, so the phone may keep showing the old version for a moment aft
    `/api/health`). If it is, open the app once more with good signal and Tailscale on.
 
 Avoid deleting the Home Screen app to "clear the cache": it also wipes any logs that haven't
-synced yet, signs you out and turns notifications off. If you ever must, open the app first
+synced yet and signs you out. If you ever must, open the app first
 and check no log on Today says "not synced", then re-add it from Safari (Share → Add to
-Home Screen), sign in with your passkey and turn notifications back on in Settings.
+Home Screen), sign in with your passkey.
 
 ## 6. Troubleshooting
 
-| What you see                                             | What to do                                                                                                     |
-| -------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
-| `ssh: … Connection timed out`                            | Turn Tailscale on (PC); check the server is up in your VPS provider's panel                                    |
-| `Permission denied (publickey)`                          | You're on a PC or user without your key; use the PC that has the `my-pc` key, user `anahem`                    |
-| `DEPLOY FAILED: …`                                       | Old app still runs. Paste the output to Claude. More detail: `tail -80 /srv/tracker/logs/deploy.log` (VPS)     |
-| Deploy says `permission denied` under `~/.docker`        | VPS: `sudo chown -R anahem:anahem /home/anahem/.docker`, then deploy again                                     |
-| Deploy: `files tracked by git were edited` / `not main`  | Something changed on the server. Paste `cd /srv/tracker && git status` to Claude before changing anything      |
-| `can't reach Docker` / `permission denied … docker.sock` | Sign in as `anahem` (who is in the `docker` group); `exit` and sign in again                                   |
-| App won't start                                          | VPS: `docker compose logs --tail 100 app`; config errors name the setting in `.env`                            |
-| Phone shows the old version                              | Section 5                                                                                                      |
-| Address won't load on the phone                          | Tailscale on, on the phone? VPS: `tailscale serve status`                                                      |
-| No notifications                                         | Open from the Home Screen, not Safari; iPhone Settings → Notifications → rePlan; More → Settings → send a test |
-| Lost the passkey                                         | Sign-in screen → **Use a recovery code**, then add a new passkey                                               |
-| Disk filling up                                          | VPS: `docker system prune` (removes old images); `du -sh /srv/tracker/data/*`                                  |
+| What you see                                             | What to do                                                                                                 |
+| -------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------- |
+| `ssh: … Connection timed out`                            | Turn Tailscale on (PC); check the server is up in your VPS provider's panel                                |
+| `Permission denied (publickey)`                          | You're on a PC or user without your key; use the PC that has the `my-pc` key, user `anahem`                |
+| `DEPLOY FAILED: …`                                       | Old app still runs. Paste the output to Claude. More detail: `tail -80 /srv/tracker/logs/deploy.log` (VPS) |
+| Deploy says `permission denied` under `~/.docker`        | VPS: `sudo chown -R anahem:anahem /home/anahem/.docker`, then deploy again                                 |
+| Deploy: `files tracked by git were edited` / `not main`  | Something changed on the server. Paste `cd /srv/tracker && git status` to Claude before changing anything  |
+| `can't reach Docker` / `permission denied … docker.sock` | Sign in as `anahem` (who is in the `docker` group); `exit` and sign in again                               |
+| App won't start                                          | VPS: `docker compose logs --tail 100 app`; config errors name the setting in `.env`                        |
+| Phone shows the old version                              | Section 5                                                                                                  |
+| Address won't load on the phone                          | Tailscale on, on the phone? VPS: `tailscale serve status`                                                  |
+| Lost the passkey                                         | Sign-in screen → **Use a recovery code**, then add a new passkey                                           |
+| Disk filling up                                          | VPS: `docker system prune` (removes old images); `du -sh /srv/tracker/data/*`                              |
 
 To roll back a bad deploy, follow [`SETUP.md` → Updates → If a deploy fails](../deploy/SETUP.md#updates)
 (ask Claude first; it needs the old commit the script printed).

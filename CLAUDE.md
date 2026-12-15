@@ -1,7 +1,8 @@
 # CLAUDE.md – repo guide
 
 Personal tracker PWA (skincare, metrics; supplements and cycle next). Single user. Workout,
-diet and Replan were removed on 2026-12-16 with their data (DECISIONS.md #94, #95). **`SPEC.md` is the source
+diet, Replan and reminders/push were removed on 2026-12-16 with their data (DECISIONS.md
+#94–#96). The app keeps the name rePlan (DECISIONS.md #97). **`SPEC.md` is the source
 of truth.** Never change a spec decision without Puneet's approval.
 
 ## Start of every session
@@ -176,17 +177,14 @@ Deleted on 2026-12-16 with its tables and AI settings (DECISIONS.md #94). Nothin
   in `lib/analysis.ts`.
 - E2E `m8-analysis.spec.ts` runs after the M4–M6 specs and reads what they logged.
 
-## Settings, push and ops (M9)
+## Settings and ops (M9)
 
-- Shared: `packages/shared/src/settings.ts` (`userSettingsSchema`, `DEFAULT_SETTINGS`, push
-  schemas, `wallClock`, `isDue`, `isMetricDue`, `sessionMatches`).
-- Server: `settings.ts` (`getSetting` for every user setting, `updateSettings`), `push/service.ts`
-  (VAPID keys, subscriptions, `sendToAll`, `runReminders`) and `push/routes.ts`
-  (`/api/settings`, `/api/push/*`). `jobs.ts` runs reminders every minute. Push state lives in
-  `settings` under `push.*`, which the export leaves out. Tests inject a fake with
-  `signedInApp(start, { pushSender })`.
-- Web: `pages/Settings.tsx` (`/more/settings`), `lib/settings.ts`; push handlers in
-  `apps/web/public/push-sw.js`, imported into the generated service worker.
+- Shared: `packages/shared/src/settings.ts` (`userSettingsSchema`, `DEFAULT_SETTINGS`).
+- Server: `settings.ts` (`getSetting` for every user setting, `updateSettings`),
+  `settings-routes.ts` (`/api/settings`). `jobs.ts` runs the daily jobs only. Reminders and
+  Web Push were removed (DECISIONS.md #96): no `push/` module, no `push-sw.js`, no notification
+  settings, no metric reminders.
+- Web: `pages/Settings.tsx` (`/more/settings`), `lib/settings.ts`.
 - Ops: `apps/server/src/ops/backup.ts` with the CLIs `dist/cli/backup.js` and
   `dist/cli/check-db.js`; `ops/prune-photos.ts` with `dist/cli/prune-photos.js [--dry-run]`
   (deletes photo files no `photos` row points at, run by hand after the 0006 deploy); host scripts `scripts/backup.sh`, `restore.sh`, `monitor.sh`

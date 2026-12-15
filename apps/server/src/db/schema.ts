@@ -270,7 +270,6 @@ export const metricDefinitions = sqliteTable('metric_definitions', {
   valueKind: text('value_kind', { enum: ['number', 'scale', 'text'] }).notNull(),
   scaleMin: real('scale_min'),
   scaleMax: real('scale_max'),
-  reminder: json<Record<string, unknown>>('reminder'),
   archivedAt: text('archived_at'),
   createdAt: text('created_at').notNull(),
 });

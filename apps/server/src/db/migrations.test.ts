@@ -17,7 +17,7 @@ function migrationsUpTo(dir: string, count: number): string {
 
 const T = '2026-12-01T10:00:00.000Z';
 
-describe('migrations 0005 and 0006: Replan, workout and diet removed (DECISIONS.md #94, #95)', () => {
+describe('migrations 0005–0007: Replan, workout, diet and reminders removed (DECISIONS.md #94–#96)', () => {
   let dir: string;
   beforeEach(() => {
     dir = fs.mkdtempSync(path.join(os.tmpdir(), 'replan-mig-'));
@@ -141,15 +141,18 @@ describe('migrations 0005 and 0006: Replan, workout and diet removed (DECISIONS.
     run(
       `INSERT INTO settings (key, value) VALUES
          ('swap_prompts', '{"workout":{"mode":"total","threshold":3},"diet":{"mode":"total","threshold":3},"skincare":{"mode":"consecutive","threshold":3}}'),
-         ('notifications', '{"workout":{"on":true},"meals":[],"skincare_am":{"on":true}}')`,
+         ('notifications', '{"workout":{"on":true},"meals":[],"skincare_am":{"on":true}}'),
+         ('push.vapid', '{"publicKey":"x","privateKey":"y"}'),
+         ('day_end_hour', '4')`,
     );
     run(
-      `INSERT INTO metric_definitions (id, name, value_kind, created_at) VALUES ('m1', 'Weight', 'number', ?)`,
+      `INSERT INTO metric_definitions (id, name, value_kind, reminder, created_at)
+       VALUES ('m1', 'Weight', 'number', '{"type":"daily","time":"07:30"}', ?)`,
       T,
     );
     old.$client.close();
 
-    const db = openDb(path.join(dir, 'data')); // runs 0005 and 0006
+    const db = openDb(path.join(dir, 'data')); // runs 0005 to 0007
     const all = (sql: string) => db.$client.prepare(sql).all() as Record<string, unknown>[];
     const ids = (table: string) => all(`SELECT id FROM ${table} ORDER BY id`).map((r) => r.id);
 
@@ -180,10 +183,14 @@ describe('migrations 0005 and 0006: Replan, workout and diet removed (DECISIONS.
         ).value,
       );
     expect(setting('swap_prompts')).toEqual({ skincare: { mode: 'consecutive', threshold: 3 } });
-    expect(setting('notifications')).toEqual({ skincare_am: { on: true } });
+    expect(all(`SELECT key FROM settings ORDER BY key`).map((r) => r.key)).toEqual([
+      'day_end_hour',
+      'swap_prompts',
+    ]);
 
     const cols = (table: string) => all(`PRAGMA table_info(${table})`).map((c) => c.name as string);
     expect(cols('slot_logs')).not.toContain('detail_level');
+    expect(cols('metric_definitions')).not.toContain('reminder');
     expect(cols('blocks')).not.toContain('lock_through');
     expect(cols('day_plans')).not.toContain('source');
     expect(all(`SELECT name FROM sqlite_master WHERE name LIKE 'replan_%'`)).toEqual([]);

@@ -22,13 +22,13 @@ const entry = (body: Record<string, unknown>) =>
 describe('metric definitions (SPEC §8)', () => {
   it('creates number, scale and text metrics; names are unique; scales need min < max', async () => {
     const weight = await metric({ name: 'Weight', unit: 'kg', value_kind: 'number' });
-    expect(weight).toMatchObject({ unit: 'kg', reminder: { type: 'none' }, latest: null });
+    expect(weight).toMatchObject({ unit: 'kg', latest: null });
+    expect(weight).not.toHaveProperty('reminder'); // reminders removed (DECISIONS.md #96)
     await metric({
       name: 'Hair quality',
       value_kind: 'scale',
       scale_min: 1,
       scale_max: 5,
-      reminder: { type: 'weekly', weekday: 'sun', time: '09:00' },
     });
     await metric({ name: 'Mood note', value_kind: 'text' });
     expect(
@@ -48,14 +48,8 @@ describe('metric definitions (SPEC §8)', () => {
 
   it('edits keep the kind; archive hides it from new entries and restores', async () => {
     const m = await metric({ name: 'Body fat', unit: '%', value_kind: 'number' });
-    const edit = await t.call('PATCH', `/api/metrics/${m.id}`, {
-      unit: 'percent',
-      reminder: { type: 'daily', time: '07:30' },
-    });
-    expect(edit.json()).toMatchObject({
-      unit: 'percent',
-      reminder: { type: 'daily', time: '07:30' },
-    });
+    const edit = await t.call('PATCH', `/api/metrics/${m.id}`, { unit: 'percent' });
+    expect(edit.json()).toMatchObject({ unit: 'percent' });
     expect((await t.call('PATCH', `/api/metrics/${m.id}`, { value_kind: 'text' })).statusCode).toBe(
       400,
     );

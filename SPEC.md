@@ -4,7 +4,7 @@
 
 Build a single-user Progressive Web App (PWA) for iPhone that plans and logs **skincare** routines as a checklist, plus free-form **body metrics**. It runs on a small VPS reachable only over Tailscale. It is a personal tracker, customised for one person and never shared. There is no AI.
 
-> **2026-12-15 overhaul (approved by Puneet):** workout, diet and Replan were removed completely, code and data (DECISIONS.md #94, #95). Supplements and cycle blocks with a dose field, and the rename to "tracker", follow in the next changes; this spec is updated with each one.
+> **2026-12-15 overhaul (approved by Puneet):** workout, diet and Replan were removed completely, code and data (DECISIONS.md #94, #95). Reminders and push notifications were removed too (DECISIONS.md #96). The app keeps its name (DECISIONS.md #97). Supplements and cycle blocks with a dose field follow next; this spec is updated with each change.
 
 **How to use this spec:** it is complete on its own. Build in the order of section 12. Where a detail is not specified, choose the simplest option that respects the principles below, and note the choice in `DECISIONS.md` at the repo root.
 
@@ -161,7 +161,7 @@ All IDs are ULIDs (text). Timestamps are UTC ISO-8601; every user action also st
 | `slot_logs` | What happened per slot per day (versioned) | id, block\_id, date, session\_key, slot\_key (null for extra sessions), extra\_session\_name, planned\_item\_id, actual\_item\_id, status (`done`, `swapped`, `missed`, `late_logged`, `skipped_intentional`, `paused`), payload (JSON, below), logged\_at, tz, version, supersedes\_id, deleted |
 | `journal_posts` | Journal | id, block\_id, date, text, created\_at, tz |
 | `photos` | Journal photos | id, post\_id, path, thumb\_path, width, height, bytes, taken\_at, lat\_rounded, lng\_rounded, meta (JSON: camera, lens, original size), upload\_status, created\_at |
-| `metric_definitions` | User-defined metrics | id, name, unit, value\_kind (`number`, `scale`, `text`), scale\_min, scale\_max, reminder (JSON: none, daily, weekly + time), archived\_at |
+| `metric_definitions` | User-defined metrics | id, name, unit, value\_kind (`number`, `scale`, `text`), scale\_min, scale\_max, archived\_at |
 | `metric_entries` | Metric values (versioned) | id, metric\_id, value\_num, value\_text, note, logged\_at, tz, value\_source, version, supersedes\_id, deleted |
 | `swap_prompts` | Default-change prompts | id, block\_id, session\_key, slot\_key, item\_id, trigger (`total`, `consecutive`), count, response (`yes`, `not_now`, `never`), responded\_at |
 | `imports` | Import attempts | id, kind (`block`, `library_csv`), raw, preview (JSON), mapping (JSON), status (`previewed`, `imported`, `rejected`), created\_at |
@@ -209,7 +209,7 @@ Field rules:
 - `schedule.pattern`: `weekly` (keys `mon`…`sun`, empty array = rest day) or `daily` (`"sessions": [...]` repeated every day).
 - Session: `key` (unique in the day), `name`, `slots` (ordered).
 - Slot: `key` (unique in the session), `label`, `tags` (an item is allowed if it has **all** of them), optional `default` (item name), optional `guidance` (free text). A slot needs a `default`, a `guidance`, or both.
-- `rules`: free-text reminders for yourself (e.g. "No retinoid and exfoliant the same night").
+- `rules`: free-text notes for yourself (e.g. "No retinoid and exfoliant the same night").
 - **Never** include weights, reps, sets, amounts or macros. Reject unknown fields with a clear error.
 
 **Import flow** (block JSON; library lists as CSV with columns `name,kind,tags,aliases,brand,notes`, lists separated by `;`):
@@ -237,7 +237,7 @@ Implement each rule as a pure, unit-tested function in `packages/shared`.
 
 - `draft` → `active` → `archived`. At most **one active block per kind**. Activating asks for a start date (default today).
 - A draft can be **queued** after the active block of its kind; it activates the day after that block ends.
-- **End reminder:** `block_end_reminder_days` (default 7, editable; 1 is a common choice) shows a banner and a push notification before `end_date`.
+- **Ending soon:** `block_end_reminder_days` (default 7, editable; 1 is a common choice) shows a banner on Today before `end_date`. No notification is sent (DECISIONS.md #96).
 - When an active block passes its end date it archives automatically. With nothing queued, Today shows "No active plan" for that kind.
 - **Re-run:** copies an archived or active block into a new draft, starting from either the **original** revision or the **latest** revision (user chooses). Sets `origin_block_id`.
 - **Editing an active block** creates a new revision effective from today. Slots already logged today keep their plan; future day plans regenerate. Past days never change.
@@ -290,7 +290,7 @@ Mobile-first (iPhone, portrait), installable to the home screen, dark and light 
 
 | Screen | Contents and behaviour |
 | --- | --- |
-| **Today** | Header: local date and offline indicator. One card per kind with an active block, each listing its sessions and slots in order. Each slot shows planned item or guidance, status chip, and tap targets: **Done**, **Swap**, **Skip on purpose**, **Log**. "+ Extra session" per kind (e.g. Mask). Kinds with no active block show "No active plan" and a button to activate or queue one. A banner shows block-end reminders. A date picker opens any past date for backfill. |
+| **Today** | Header: local date and offline indicator. One card per kind with an active block, each listing its sessions and slots in order. Each slot shows planned item or guidance, status chip, and tap targets: **Done**, **Swap**, **Skip on purpose**, **Log**. "+ Extra session" per kind (e.g. Mask). Kinds with no active block show "No active plan" and a button to activate or queue one. A banner shows blocks ending soon. A date picker opens any past date for backfill. |
 | **Log sheet** | Notes on a step (Done or Swapped); remove the log. |
 | **Swap picker** | Alternatives per section 5.8 with **Show all**. Picking one saves the swap. |
 | **Timeline** | Reverse-chronological feed merging logs, journal posts with photo thumbnails, metric entries and system events (pauses, block changes). Filters: kind, block, posts only, photos only. Tapping a day opens plan-vs-actual for that day. |
@@ -299,9 +299,9 @@ Mobile-first (iPhone, portrait), installable to the home screen, dark and light 
 | **Block builder** | Create or edit a definition: pattern (weekly/daily), sessions, ordered slots with label, tags (chips with autocomplete), default item (filtered by tags), guidance, rules. Validates with the same zod schema as import. |
 | **Analysis** | Section 9. |
 | **More** | Library (search, filter by kind and tag, create, edit, archive, merge), Metrics (definitions + quick entry), Import, Export, Settings, Sign-in & devices. |
-| **Settings** | Day end hour, block-end reminder days, swap-prompt thresholds and mode per kind, purpose-tag list, notification times (AM/PM skincare, block ending, metric reminders), photo max size. |
+| **Settings** | Day end hour, "ending soon" days, swap-prompt thresholds and mode per kind, purpose-tag list, photo max size. |
 
-Notifications: Web Push (works for home-screen PWAs on iOS 16.4+). Ask permission from Settings, not on first launch.
+Notifications: none. The app is a checklist; reminders and Web Push were removed on 2026-12-16 at Puneet's request (DECISIONS.md #96), to be revisited later.
 
 ## 7. Replan (removed)
 
@@ -326,7 +326,7 @@ Removed completely on 2026-12-15 at Puneet's request: code, AI settings and the 
 
 **Metrics**
 
-- User-defined in More → Metrics: name, unit, kind (`number`, `scale` with min/max, `text`) and an optional reminder (daily or weekly at a time). Examples: Weight (kg, number), Body fat (%, number), Hair quality (1–5 scale).
+- User-defined in More → Metrics: name, unit, kind (`number`, `scale` with min/max, `text`). Examples: Weight (kg, number), Body fat (%, number), Hair quality (1–5 scale).
 - Quick entry from Today (a "Log metric" button) or the metric's page. Entries are versioned like logs.
 - Metrics are not tied to blocks and are never affected by pauses, but can be read by analysis alongside block data.
 
@@ -397,8 +397,8 @@ Build in this order. Each milestone ends with passing tests, a commit, and an en
 | M6 | Journal and metrics | Journal posts, photo pipeline and upload queue, timeline, metric definitions and entries |
 | M7 | Replan | Removed 2026-12-15 (DECISIONS.md #94) |
 | M8 | Analysis and export | Every view in section 9; ZIP export |
-| M9 | Ops and polish | Push notifications, settings, `deploy/SETUP.md`, backup and restore scripts, monitoring, end-to-end test on a real iPhone |
-| M10 | Tracker overhaul | Workout, diet and Replan removed with their data; supplements and cycle blocks with a dose field; renamed to tracker (approved 2026-12-15) |
+| M9 | Ops and polish | Push notifications (removed 2026-12-16), settings, `deploy/SETUP.md`, backup and restore scripts, monitoring, end-to-end test on a real iPhone |
+| M10 | Tracker overhaul | Workout, diet, Replan and reminders removed with their data; supplements and cycle blocks with a dose field (approved 2026-12-15; the app keeps its name) |
 
 **Acceptance tests** (automate where possible):
 

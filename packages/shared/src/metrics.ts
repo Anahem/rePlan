@@ -1,20 +1,10 @@
 import { z } from 'zod';
-import { WEEKDAYS } from './block.js';
 import { ulidSchema } from './journal.js';
 
 // Metrics (SPEC §8): user-defined, outside blocks, versioned entries.
 
 export const METRIC_KINDS = ['number', 'scale', 'text'] as const;
 export type MetricKind = (typeof METRIC_KINDS)[number];
-
-const time = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'Use HH:MM');
-
-export const metricReminderSchema = z.discriminatedUnion('type', [
-  z.strictObject({ type: z.literal('none') }),
-  z.strictObject({ type: z.literal('daily'), time }),
-  z.strictObject({ type: z.literal('weekly'), weekday: z.enum(WEEKDAYS), time }),
-]);
-export type MetricReminder = z.infer<typeof metricReminderSchema>;
 
 const name = z.string().trim().min(1, 'Name is required').max(80);
 const unit = z.string().trim().max(20).nullable().default(null);
@@ -38,7 +28,6 @@ export const metricCreateBodySchema = z
     value_kind: z.enum(METRIC_KINDS),
     scale_min: z.number().int().nullable().default(null),
     scale_max: z.number().int().nullable().default(null),
-    reminder: metricReminderSchema.default({ type: 'none' }),
   })
   .superRefine(checkScale);
 export type MetricCreateBody = z.input<typeof metricCreateBodySchema>;
@@ -49,7 +38,6 @@ export const metricEditBodySchema = z.strictObject({
   unit: unit.optional(),
   scale_min: z.number().int().nullable().optional(),
   scale_max: z.number().int().nullable().optional(),
-  reminder: metricReminderSchema.optional(),
 });
 export type MetricEditBody = z.input<typeof metricEditBodySchema>;
 
@@ -112,7 +100,6 @@ export const metricSchema = z.object({
   valueKind: z.enum(METRIC_KINDS),
   scaleMin: z.number().nullable(),
   scaleMax: z.number().nullable(),
-  reminder: metricReminderSchema,
   archivedAt: z.string().nullable(),
   createdAt: z.string(),
   latest: metricEntrySchema.nullable(),

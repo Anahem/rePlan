@@ -114,7 +114,6 @@ export function MetricPage() {
               valueKind: m.valueKind,
               scaleMin: String(m.scaleMin ?? ''),
               scaleMax: String(m.scaleMax ?? ''),
-              reminder: m.reminder,
             }}
             kindFixed
             submitLabel="Save"
@@ -126,7 +125,6 @@ export function MetricPage() {
                 ...(m.valueKind === 'scale'
                   ? { scale_min: toNum(v.scaleMin), scale_max: toNum(v.scaleMax) }
                   : {}),
-                reminder: v.reminder,
               });
               setEditing(false);
               await qc.invalidateQueries({ queryKey: METRICS_KEY });

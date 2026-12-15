@@ -937,3 +937,28 @@ Amends #48 now that M5 is built.
 - The swap-prompt default for skincare stays `consecutive`; `total` mode is kept as a setting
   (acceptance test 8 now runs in that mode).
 - Export: `sets.csv` is gone; logs keep a `notes` column.
+
+### 96. Reminders and push notifications removed — 2026-12-16 IST
+
+- Puneet (2026-12-16): "I don't want any reminders … Remove the reminders mechanic for now, we
+  can revisit later." The app is a checklist. Reverses SPEC §5.2's push at block end, §6's
+  notification settings and Web Push, §8's metric reminders and that part of M9.
+- Removed: the server `push/` module (VAPID keys, subscriptions, `runReminders`, the
+  every-minute reminder job, `/api/push/*`), `web-push`, the service worker's `push-sw.js`,
+  the Notifications and Reminder times sections in Settings, and each metric's reminder.
+  `/api/settings` moved to `apps/server/src/settings-routes.ts` and now returns
+  `{ settings }` only.
+- Migration `0007_remove_reminders` deletes the `notifications` and `push.*` settings rows
+  (the server's push keys and the phone's subscription) and drops
+  `metric_definitions.reminder`. Coming back to reminders later means a new key pair and
+  turning notifications on again on the phone.
+- Kept: the "ending soon" banner on Today (`block_end_reminder_days`), which shows in the
+  app and sends nothing. Its Settings label is now "“Ending soon” on Today (days before)";
+  the setting key is unchanged so no data moves.
+- The block builder's rules hint says "notes for yourself" instead of "reminders".
+
+### 97. The app keeps its name — 2026-12-16 IST
+
+- Puneet (2026-12-16): don't rename the app, the GitHub repository (`Anahem/rePlan`) or the
+  server folder (`/srv/tracker`). This replaces the planned rename to "tracker" (and the third
+  overhaul PR): `APP_NAME`, package names (`@replan/*`), cookies, storage keys and docs stay.

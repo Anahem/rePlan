@@ -2,25 +2,24 @@
 
 ## Current status
 
-- Milestone: M10 – Tracker overhaul (PR 1 of 3 in review: remove Replan, workout and diet)
-- Last updated: 2026-12-16 03:45 IST
-- Done this session: Puneet approved the overhaul (2026-12-15). Replan, workout and diet are
-  removed from code, tests and docs, with migrations that delete their data
-  (DECISIONS.md #94, #95). Not deployed.
+- Milestone: M10 – Tracker overhaul (PR 1 of 2 in review: remove Replan, workout, diet and
+  reminders)
+- Last updated: 2026-12-16 04:20 IST
+- Done this session: Puneet approved the overhaul (2026-12-15). Replan, workout, diet,
+  reminders and push notifications are removed from code, tests and docs, with migrations
+  that delete their data (DECISIONS.md #94–#96). The app keeps its name (#97). Not deployed.
 - Next step: Puneet copies the database, then merges and deploys PR 1; after the deploy,
   `docker compose exec app node dist/cli/prune-photos.js --dry-run`, then without
-  `--dry-run`. Then PR 2 (supplements and cycle blocks, dose field, dated dose changes) and
-  PR 3 (rename to tracker).
+  `--dry-run`. Then PR 2 (supplements and cycle blocks, dose field, dated dose changes).
 - Blockers: none; backups are still not set up, so copy the database by hand before this
   deploy (it deletes data).
 
 ## Questions for Puneet
 
-- [x] Rename the GitHub repository and the server folder? **No** (Puneet, 2026-12-16 03:54 IST):
-      `Anahem/rePlan` and `/srv/tracker` stay as they are; PR 3 renames the app, package names
-      and docs only.
-- [ ] "No reminders, only checklist": the existing AM/PM skincare reminders are kept for now
-      (supplements and cycle get none). Keep them, or turn them off too?
+- [x] Rename the GitHub repository and the server folder? **No** (Puneet, 2026-12-16 03:54 IST).
+      Later the same night: don't rename the app either (DECISIONS.md #97).
+- [x] Keep the AM/PM skincare reminders? **No**: all reminders and push notifications are
+      removed for now (Puneet, 2026-12-16 03:55 IST; DECISIONS.md #96).
 - [ ] Backups (step 14) and the backup and restore-test cron jobs (step 15) are still to do.
       Which storage: Backblaze B2 (the worked example), another S3-compatible bucket, or the
       PC over Tailscale?
@@ -84,6 +83,21 @@
 | 2026-12-14 21:26 IST | `7a9ffaa` | M9: log deploy baa9e7c; deploy.sh `~/.docker` check (PR 16)       | none                | healthy                                        |
 
 ## Change log (newest first)
+
+### 2026-12-16 04:20 IST – M10 Remove reminders and push; keep the app's name
+
+- What: reminders and Web Push removed (server `push/` module and reminder job, `web-push`,
+  `push-sw.js`, Notifications and Reminder times in Settings, metric reminders); migration
+  `0007_remove_reminders` deletes the notification and push settings and drops
+  `metric_definitions.reminder`; `/api/settings` moved to `settings-routes.ts`. The "ending
+  soon" banner on Today stays. SPEC.md (§1, §3, §4, §5.2, §6, §8, §12), CLAUDE.md,
+  `deploy/SETUP.md` (step 16 marked removed) and `docs/COMMANDS.md` updated. The rename to
+  "tracker" is dropped (DECISIONS.md #97).
+- Why: Puneet: no reminders for now, a checklist only; don't rename the app, repo or folder.
+- Tests: settings API tests moved to `apps/server/src/settings.test.ts`; the migration test
+  now also covers 0007; 206 unit and API tests and 21 e2e tests passing.
+- Spec deviation: none; spec changed with approval (DECISIONS.md #96, #97).
+- Commit: M10 commit on branch `claude/project-thread-rwa6ec`
 
 ### 2026-12-16 03:56 IST – M10 Repo and server folder names stay
 

@@ -39,8 +39,6 @@ export default defineConfig({
         globPatterns: ['**/*.{js,css,html,svg,png,webmanifest}'],
         navigateFallback: '/index.html',
         navigateFallbackDenylist: [/^\/api\//],
-        // Push and notification-click handlers (public/push-sw.js).
-        importScripts: ['push-sw.js'],
       },
     }),
   ],

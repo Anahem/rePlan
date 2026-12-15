@@ -1,24 +1,9 @@
-import {
-  BLOCK_KINDS,
-  SWAP_PROMPT_MODES,
-  type BlockKind,
-  type NotificationSettings,
-  type UserSettings,
-} from '@replan/shared';
+import { BLOCK_KINDS, SWAP_PROMPT_MODES, type BlockKind, type UserSettings } from '@replan/shared';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useEffect, useState, type ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import { Button, Card, ErrorText, inputClass } from '../components/ui';
 import { errorText } from '../lib/blocks';
-import {
-  SETTINGS_KEY,
-  disablePush,
-  enablePush,
-  fetchSettings,
-  pushState,
-  saveSettings,
-  sendTestPush,
-  type PushState,
-} from '../lib/settings';
+import { SETTINGS_KEY, fetchSettings, saveSettings } from '../lib/settings';
 import { useOnline } from '../lib/useOnline';
 
 const KIND_LABEL: Record<BlockKind, string> = {
@@ -27,22 +12,7 @@ const KIND_LABEL: Record<BlockKind, string> = {
 
 const MODE_LABEL = { total: 'Total swaps', consecutive: 'In a row' } as const;
 
-const NOTIFY: { key: Exclude<keyof NotificationSettings, 'metrics'>; label: string }[] = [
-  { key: 'skincare_am', label: 'AM skincare' },
-  { key: 'skincare_pm', label: 'PM skincare' },
-  { key: 'block_end', label: 'Block ending' },
-];
-
 const PHOTO_SIZES = [1280, 1920, 2560, 3200, 4096];
-
-const PUSH_TEXT: Record<PushState, string> = {
-  unsupported: 'This browser can’t show notifications.',
-  'needs-install':
-    'On iPhone, notifications work once the app is on the Home Screen: Share → Add to Home Screen, then open it from there.',
-  denied: 'Notifications are blocked. Allow them in iPhone Settings → Notifications → rePlan.',
-  off: 'Notifications are off on this device.',
-  on: 'Notifications are on for this device.',
-};
 
 function Section({ title, children }: { title: string; children: ReactNode }) {
   return (
@@ -53,7 +23,7 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
   );
 }
 
-/** More → Settings (SPEC §6). Notification permission is asked here, never on launch. */
+/** More → Settings (SPEC §6). There are no reminders or notifications (DECISIONS.md #96). */
 export function SettingsPage() {
   const q = useQuery({ queryKey: SETTINGS_KEY, queryFn: fetchSettings });
   return (
@@ -61,67 +31,8 @@ export function SettingsPage() {
       <h1 className="text-2xl font-semibold">Settings</h1>
       {q.isPending && <p className="text-sm text-slate-500">Loading…</p>}
       <ErrorText>{q.error ? errorText(q.error) : null}</ErrorText>
-      {q.data && (
-        <>
-          <Notifications publicKey={q.data.push.publicKey} />
-          <SettingsForm initial={q.data.settings} />
-        </>
-      )}
+      {q.data && <SettingsForm initial={q.data.settings} />}
     </section>
-  );
-}
-
-function Notifications({ publicKey }: { publicKey: string | null }) {
-  const online = useOnline();
-  const [state, setState] = useState<PushState | null>(null);
-  useEffect(() => {
-    let live = true;
-    pushState()
-      .then((s) => live && setState(s))
-      .catch(() => live && setState('unsupported'));
-    return () => {
-      live = false;
-    };
-  }, []);
-  const toggle = useMutation({
-    mutationFn: () => (state === 'on' ? disablePush() : enablePush(publicKey ?? '')),
-    onSuccess: setState,
-  });
-  const test = useMutation({ mutationFn: sendTestPush });
-  return (
-    <Section title="Notifications">
-      <p className="text-sm text-slate-700 dark:text-slate-200" role="status">
-        {state ? PUSH_TEXT[state] : 'Checking…'}
-      </p>
-      {(state === 'off' || state === 'on') && (
-        <div className="flex gap-2">
-          <Button
-            variant={state === 'on' ? 'secondary' : 'primary'}
-            disabled={!online || toggle.isPending || !publicKey}
-            onClick={() => toggle.mutate()}
-          >
-            {state === 'on' ? 'Turn off' : 'Turn on notifications'}
-          </Button>
-          {state === 'on' && (
-            <Button
-              variant="secondary"
-              disabled={!online || test.isPending}
-              onClick={() => test.mutate()}
-            >
-              Send a test
-            </Button>
-          )}
-        </div>
-      )}
-      {test.data && (
-        <p className="text-xs text-slate-500">
-          {test.data.sent > 0 ? 'Test sent.' : 'The test could not be delivered.'}
-        </p>
-      )}
-      <ErrorText>
-        {toggle.error ? errorText(toggle.error) : test.error ? errorText(test.error) : null}
-      </ErrorText>
-    </Section>
   );
 }
 
@@ -155,37 +66,6 @@ function SettingsForm({ initial }: { initial: UserSettings }) {
         save.mutate();
       }}
     >
-      <Section title="Reminder times">
-        <p className="text-xs text-slate-500">
-          Sent only when something is still to log. Clear a time to turn that reminder off.
-        </p>
-        {NOTIFY.map(({ key, label }) => (
-          <label key={key} className="flex items-center justify-between gap-3 text-sm font-medium">
-            {label}
-            <input
-              type="time"
-              aria-label={`${label} time`}
-              className={`${inputClass} !mt-0 !w-36`}
-              value={s.notifications[key] ?? ''}
-              onChange={(e) =>
-                set('notifications', { ...s.notifications, [key]: e.target.value || null })
-              }
-            />
-          </label>
-        ))}
-        <label className="flex min-h-10 items-center gap-2 text-sm">
-          <input
-            type="checkbox"
-            className="size-5"
-            checked={s.notifications.metrics}
-            onChange={(e) =>
-              set('notifications', { ...s.notifications, metrics: e.target.checked })
-            }
-          />
-          Metric reminders (each metric’s own time, in More → Metrics)
-        </label>
-      </Section>
-
       <Section title="Days and blocks">
         <label className="block text-sm font-medium">
           Day ends at
@@ -205,7 +85,7 @@ function SettingsForm({ initial }: { initial: UserSettings }) {
           </span>
         </label>
         <label className="block text-sm font-medium">
-          Block-end reminder (days before)
+          “Ending soon” on Today (days before)
           <input
             type="number"
             inputMode="numeric"

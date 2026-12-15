@@ -996,7 +996,7 @@ function BuilderScreen({ initial, block }: { initial: BuilderForm; block?: Block
       <h2 className="mt-6 text-lg font-semibold">Rules</h2>
       <label className="mt-2 block text-sm">
         <span className="text-slate-500 dark:text-slate-400">
-          One per line: reminders for yourself, such as “No retinoid and exfoliant the same night”.
+          One per line: notes for yourself, such as “No retinoid and exfoliant the same night”.
         </span>
         <textarea
           aria-label="Rules"
