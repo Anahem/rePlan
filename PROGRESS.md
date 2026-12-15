@@ -16,9 +16,9 @@
 
 ## Questions for Puneet
 
-- [ ] Rename the GitHub repository (`Anahem/rePlan`) and the server folder (`/srv/tracker`
-      already says tracker) as part of the rename to tracker? The app, package names and docs
-      will be renamed in PR 3 either way.
+- [x] Rename the GitHub repository and the server folder? **No** (Puneet, 2026-12-16 03:54 IST):
+      `Anahem/rePlan` and `/srv/tracker` stay as they are; PR 3 renames the app, package names
+      and docs only.
 - [ ] "No reminders, only checklist": the existing AM/PM skincare reminders are kept for now
       (supplements and cycle get none). Keep them, or turn them off too?
 - [ ] Backups (step 14) and the backup and restore-test cron jobs (step 15) are still to do.
@@ -84,6 +84,15 @@
 | 2026-12-14 21:26 IST | `7a9ffaa` | M9: log deploy baa9e7c; deploy.sh `~/.docker` check (PR 16)       | none                | healthy                                        |
 
 ## Change log (newest first)
+
+### 2026-12-16 03:56 IST – M10 Repo and server folder names stay
+
+- What: Questions for Puneet updated with his answer: the GitHub repository and the server
+  folder are not renamed.
+- Why: Puneet's decision (private repo, the name doesn't matter)
+- Tests: none (docs only)
+- Spec deviation: none
+- Commit: M10 commit on branch `claude/project-thread-rwa6ec`
 
 ### 2026-12-16 03:45 IST – M10 Remove Replan, workout and diet (overhaul PR 1)
 
