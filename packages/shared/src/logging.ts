@@ -4,19 +4,15 @@ import {
   WEEKDAYS,
   addDays,
   type BlockDefinition,
-  type BlockKind,
   type BlockSession,
   type Weekday,
   pauseSchema,
 } from './block.js';
+import { LIBRARY_KINDS } from './library.js';
 import { swapPromptSchema } from './timerules.js';
-import { LOG_TYPES, type LogType } from './library.js';
 
 // ---------------------------------------------------------------------------
-// Log payloads (SPEC §3 `slot_logs.payload`, §5.7)
-
-export const SET_TYPES = ['warmup', 'working', 'drop', 'superset'] as const;
-export type SetType = (typeof SET_TYPES)[number];
+// Log payloads (SPEC §3 `slot_logs.payload`)
 
 export const LOG_STATUSES = [
   'done',
@@ -32,100 +28,18 @@ export type LogStatus = (typeof LOG_STATUSES)[number];
 export const USER_LOG_STATUSES = ['done', 'swapped', 'skipped_intentional'] as const;
 export type UserLogStatus = (typeof USER_LOG_STATUSES)[number];
 
-export const DETAIL_LEVELS = ['full', 'sets_only'] as const;
-export type DetailLevel = (typeof DETAIL_LEVELS)[number];
-
 export const LOG_PAYLOAD_VERSION = 1;
 
-const num = (max: number) => z.number().finite().min(0).max(max);
-
-export const setSchema = z.strictObject({
-  set_type: z.enum(SET_TYPES).default('working'),
-  /** Total load in kg, never per hand (SPEC §5.7). For bodyweight exercises: added load. */
-  weight_kg: num(2000).nullable().optional(),
-  /** Per side for `per_side` exercises. */
-  reps: z.number().int().min(0).max(1000).nullable().optional(),
-  duration_s: num(86_400).nullable().optional(),
-  distance_m: num(1_000_000).nullable().optional(),
-});
-export type LogSet = z.infer<typeof setSchema>;
-export type LogSetInput = z.input<typeof setSchema>;
-
-export const logPayloadSchema = z.strictObject({
+/**
+ * A log's payload: notes only. Not strict, so fields older versions sent (workout
+ * sets, diet text; DECISIONS.md #95) are dropped instead of refused.
+ */
+export const logPayloadSchema = z.object({
   schema_version: z.literal(LOG_PAYLOAD_VERSION).default(LOG_PAYLOAD_VERSION),
-  sets: z.array(setSchema).max(50).default([]),
-  set_count: z.number().int().min(1).max(100).nullable().optional(),
-  /** Diet: what was eaten, free text. */
-  text: z.string().trim().max(4000).nullable().optional(),
   notes: z.string().trim().max(2000).nullable().optional(),
 });
 export type LogPayload = z.infer<typeof logPayloadSchema>;
 export type LogPayloadInput = z.input<typeof logPayloadSchema>;
-
-export interface PayloadIssue {
-  path: string;
-  message: string;
-}
-
-/** Which fields a set needs for each exercise log type (SPEC §3 `log_type`). */
-export const SET_FIELDS: Record<
-  LogType,
-  { required: (keyof LogSet)[]; optional: (keyof LogSet)[] }
-> = {
-  weight_reps: { required: ['weight_kg', 'reps'], optional: [] },
-  bodyweight_reps: { required: ['reps'], optional: ['weight_kg'] },
-  timed: { required: ['duration_s'], optional: [] },
-  distance_time: { required: ['distance_m'], optional: ['duration_s'] },
-};
-
-/**
- * Checks a payload against the block kind, status and detail level. Workouts need
- * sets (full) or a set count (sets only); skipped slots carry notes only.
- */
-export function payloadIssues(
-  kind: BlockKind,
-  status: UserLogStatus,
-  detail: DetailLevel,
-  payload: LogPayload,
-  logType: LogType = 'weight_reps',
-): PayloadIssue[] {
-  const issues: PayloadIssue[] = [];
-  const add = (path: string, message: string) => issues.push({ path, message });
-  if (status === 'skipped_intentional') {
-    if (payload.sets.length) add('payload.sets', 'A skipped slot has no sets');
-    if (payload.set_count) add('payload.set_count', 'A skipped slot has no set count');
-    return issues;
-  }
-  if (kind !== 'workout') {
-    if (payload.sets.length) add('payload.sets', 'Only workouts log sets');
-    if (payload.set_count) add('payload.set_count', 'Only workouts log a set count');
-    if (detail !== 'full') add('detail_level', 'Only workouts can log sets only');
-    return issues;
-  }
-  if (detail === 'sets_only') {
-    if (!payload.set_count) add('payload.set_count', 'Enter how many sets you did');
-    if (payload.sets.length) add('payload.sets', 'Sets-only logs have a set count, not sets');
-    return issues;
-  }
-  if (payload.set_count) add('payload.set_count', 'Full-detail logs list their sets');
-  if (payload.sets.length === 0) add('payload.sets', 'Add at least one set');
-  const fields = SET_FIELDS[logType];
-  payload.sets.forEach((s, i) => {
-    for (const f of fields.required) {
-      if (s[f] === undefined || s[f] === null)
-        add(`payload.sets.${i}.${f}`, `Enter ${FIELD_TEXT[f]}`);
-    }
-  });
-  return issues;
-}
-
-const FIELD_TEXT: Record<keyof LogSet, string> = {
-  set_type: 'the set type',
-  weight_kg: 'the weight',
-  reps: 'the reps',
-  duration_s: 'the time',
-  distance_m: 'the distance',
-};
 
 // ---------------------------------------------------------------------------
 // Day plans (SPEC §5.3)
@@ -139,15 +53,11 @@ export const planSlotSchema = z.object({
   /** Library item ID, or null for guidance-only slots. */
   item_id: z.string().nullable(),
   guidance: z.string().nullable(),
-  /** Set when a Replan moved this slot here from another date (SPEC §3). */
-  moved_from: z.string().optional(),
 });
 export const planSessionSchema = z.object({
   key: z.string(),
   name: z.string(),
   slots: z.array(planSlotSchema),
-  /** Set when a Replan moved this session here from another date. */
-  moved_from: z.string().optional(),
 });
 export const dayPlanSchema = z.object({
   schema_version: z.literal(1),
@@ -220,24 +130,12 @@ export const slotLogSchema = z.object({
   plannedItemId: z.string().nullable(),
   actualItemId: z.string().nullable(),
   status: z.enum(LOG_STATUSES),
-  detailLevel: z.enum(DETAIL_LEVELS),
   payload: logPayloadSchema,
   loggedAt: z.string(),
   tz: z.string(),
   version: z.number().int(),
   supersedesId: z.string().nullable(),
   deleted: z.boolean(),
-  /** `ai_estimate` once a Replan estimate was accepted (SPEC §7). */
-  valueSource: z.enum(['manual', 'ai_estimate', 'food_db']).optional(),
-  aiEstimate: z
-    .object({
-      rating: z.enum(['on_plan', 'partly', 'off']),
-      kcal_low: z.number(),
-      kcal_high: z.number(),
-      note: z.string(),
-    })
-    .nullable()
-    .optional(),
 });
 export type SlotLog = z.infer<typeof slotLogSchema>;
 
@@ -283,98 +181,6 @@ export function currentLogs<T extends LogLike>(logs: readonly T[]): T[] {
 }
 
 // ---------------------------------------------------------------------------
-// Prefill (SPEC §5.6)
-
-export interface PrefillCandidate {
-  log: Pick<SlotLog, 'blockId' | 'date' | 'detailLevel' | 'payload' | 'loggedAt' | 'status'>;
-  blockName: string;
-  purposeTag: string | null;
-}
-
-export const prefillSchema = z.object({
-  /** `none`: never logged, show blank. `other_block` shows in amber. */
-  source: z.enum(['none', 'same_block', 'other_block']),
-  /** Date of the full-detail log the sets come from. */
-  date: z.string().nullable(),
-  sets: z.array(setSchema),
-  blockName: z.string().nullable(),
-  purposeTag: z.string().nullable(),
-  /** Set count of the latest log when it was sets-only. */
-  setsOnly: z.object({ date: z.string(), setCount: z.number().int() }).nullable(),
-});
-export type Prefill = z.infer<typeof prefillSchema>;
-
-export const EMPTY_PREFILL: Prefill = {
-  source: 'none',
-  date: null,
-  sets: [],
-  blockName: null,
-  purposeTag: null,
-  setsOnly: null,
-};
-
-const LOGGED_STATUSES: readonly LogStatus[] = ['done', 'swapped', 'late_logged'];
-
-/**
- * Prefill for one item from its current, non-deleted logs in any block. Sets come
- * from the latest full-detail log; a later sets-only log adds its set count.
- */
-export function prefillFor(candidates: readonly PrefillCandidate[], blockId: string): Prefill {
-  const usable = candidates
-    .filter((c) => LOGGED_STATUSES.includes(c.log.status))
-    .sort((a, b) => (a.log.loggedAt < b.log.loggedAt ? 1 : -1));
-  const full = usable.find((c) => c.log.detailLevel === 'full' && c.log.payload.sets.length > 0);
-  const latest = usable[0];
-  const setsOnly =
-    latest && latest.log.detailLevel === 'sets_only' && latest.log.payload.set_count
-      ? { date: latest.log.date, setCount: latest.log.payload.set_count }
-      : null;
-  const from = full ?? (setsOnly ? latest : undefined);
-  if (!from) return EMPTY_PREFILL;
-  return {
-    source: from.log.blockId === blockId ? 'same_block' : 'other_block',
-    date: full ? full.log.date : null,
-    sets: full ? full.log.payload.sets : [],
-    blockName: from.blockName,
-    purposeTag: from.purposeTag,
-    setsOnly,
-  };
-}
-
-// ---------------------------------------------------------------------------
-// Workout counting (SPEC §5.7, acceptance test 7)
-
-export interface WorkoutCounts {
-  /** Sets that count towards weekly sets per muscle (warm-ups excluded). */
-  sets: number;
-  /** kg × reps over working, drop and superset sets of full-detail logs. */
-  volumeKg: number;
-  /** Sets that may set a PR: non-warm-up sets of full-detail logs. */
-  prSets: LogSet[];
-}
-
-/**
- * What a workout log contributes to analysis. Sets-only logs add their set count
- * to weekly sets but nothing to volume or PRs; warm-ups count in neither. Reps
- * of a `per_side` exercise count both sides for volume.
- */
-export function workoutCounts(
-  log: Pick<SlotLog, 'status' | 'detailLevel' | 'payload'>,
-  perSide = false,
-): WorkoutCounts {
-  if (!LOGGED_STATUSES.includes(log.status)) return { sets: 0, volumeKg: 0, prSets: [] };
-  if (log.detailLevel === 'sets_only') {
-    return { sets: log.payload.set_count ?? 0, volumeKg: 0, prSets: [] };
-  }
-  const counted = log.payload.sets.filter((s) => s.set_type !== 'warmup');
-  const volumeKg = counted.reduce(
-    (sum, s) => sum + (s.weight_kg ?? 0) * (s.reps ?? 0) * (perSide ? 2 : 1),
-    0,
-  );
-  return { sets: counted.length, volumeKg, prSets: counted };
-}
-
-// ---------------------------------------------------------------------------
 // Swaps (SPEC §5.8)
 
 export interface SwapCandidate {
@@ -382,19 +188,17 @@ export interface SwapCandidate {
   name: string;
   tags: readonly string[];
   archived: boolean;
-  movementPattern: string | null;
-  equipment: string | null;
 }
 
 /**
  * Alternatives for a slot: non-archived items with all the slot's tags (any of
  * them with `showAll`), without the planned item. Sorted by last use in this slot
- * (most recent first), then same movement pattern as the planned item, then name.
+ * (most recent first), then name.
  */
 export function rankAlternatives<T extends SwapCandidate>(
   items: readonly T[],
   slotTags: readonly string[],
-  planned: Pick<SwapCandidate, 'id' | 'movementPattern'> | null,
+  planned: Pick<SwapCandidate, 'id'> | null,
   lastUsedInSlot: ReadonlyMap<string, string>,
   showAll = false,
 ): T[] {
@@ -403,16 +207,12 @@ export function rankAlternatives<T extends SwapCandidate>(
     (showAll
       ? slotTags.some((t) => item.tags.includes(t))
       : slotTags.every((t) => item.tags.includes(t)));
-  const pattern = planned?.movementPattern ?? null;
   return items
     .filter((i) => !i.archived && i.id !== planned?.id && fits(i))
     .sort((a, b) => {
       const ua = lastUsedInSlot.get(a.id) ?? '';
       const ub = lastUsedInSlot.get(b.id) ?? '';
       if (ua !== ub) return ua < ub ? 1 : -1;
-      const pa = pattern !== null && a.movementPattern === pattern ? 0 : 1;
-      const pb = pattern !== null && b.movementPattern === pattern ? 0 : 1;
-      if (pa !== pb) return pa - pb;
       return a.name.localeCompare(b.name);
     });
 }
@@ -436,8 +236,9 @@ export const logCreateBodySchema = z.strictObject({
   extra_session_name: z.string().trim().min(1).max(60).nullable().optional(),
   actual_item_id: z.string().min(1).nullable().optional(),
   status: z.enum(USER_LOG_STATUSES),
-  detail_level: z.enum(DETAIL_LEVELS).default('full'),
-  payload: logPayloadSchema.default({ schema_version: 1, sets: [] }),
+  /** Sent by app versions from before DECISIONS.md #95 (still queued offline); ignored. */
+  detail_level: z.string().optional(),
+  payload: logPayloadSchema.default({ schema_version: 1 }),
   /** When the user saved it on the device (ISO instant). */
   logged_at: z.iso.datetime({ offset: true }),
   supersedes_id: z.string().min(1).nullable().optional(),
@@ -454,12 +255,9 @@ export type LogDeleteBody = z.input<typeof logDeleteBodySchema>;
 export const todayItemSchema = z.object({
   id: z.string(),
   name: z.string(),
-  kind: z.enum(['exercise', 'product', 'staple']),
+  kind: z.enum(LIBRARY_KINDS),
   tags: z.array(z.string()),
   archived: z.boolean(),
-  logType: z.enum(LOG_TYPES).nullable(),
-  perSide: z.boolean(),
-  equipment: z.string().nullable(),
 });
 export type TodayItem = z.infer<typeof todayItemSchema>;
 
@@ -473,8 +271,6 @@ export const todayBlockSchema = z.object({
       status: z.enum(['draft', 'active', 'archived']),
       startDate: z.string().nullable(),
       endDate: z.string().nullable(),
-      /** Late logs are refused up to and including this date (SPEC §5.5). */
-      lockThrough: z.string().nullable(),
       /** The ongoing or next pause. */
       pause: pauseSchema.nullable(),
     })
@@ -486,10 +282,6 @@ export const todayBlockSchema = z.object({
   logs: z.array(slotLogSchema),
   /** Every item the plan or logs mention. */
   items: z.record(z.string(), todayItemSchema),
-  /** Prefill per planned exercise, so logging works offline. */
-  prefill: z.record(z.string(), prefillSchema),
-  /** Staples for diet quick-picks. */
-  staples: z.array(z.object({ id: z.string(), name: z.string() })),
 });
 export type TodayBlock = z.infer<typeof todayBlockSchema>;
 
@@ -510,16 +302,12 @@ export const swapOptionSchema = z.object({
   id: z.string(),
   name: z.string(),
   tags: z.array(z.string()),
-  equipment: z.string().nullable(),
-  movementPattern: z.string().nullable(),
   lastUsed: z.string().nullable(),
 });
 export type SwapOption = z.infer<typeof swapOptionSchema>;
 
 export const swapResponseSchema = z.object({
   options: z.array(swapOptionSchema),
-  equipment: z.array(z.string()),
   items: z.record(z.string(), todayItemSchema),
-  prefill: z.record(z.string(), prefillSchema),
 });
 export type SwapResponse = z.infer<typeof swapResponseSchema>;

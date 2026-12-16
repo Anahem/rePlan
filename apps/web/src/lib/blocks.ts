@@ -21,9 +21,7 @@ import { api, ApiError, deviceTimeZone } from './api';
 export const BLOCKS_KEY = ['blocks'] as const;
 
 export const BLOCK_KIND_LABELS: Record<BlockKind, string> = {
-  workout: 'Workout',
   skincare: 'Skincare',
-  diet: 'Diet',
 };
 
 export const REASON_LABELS: Record<string, string> = {
@@ -32,7 +30,6 @@ export const REASON_LABELS: Record<string, string> = {
   rerun: 'Re-run',
   edit: 'Edited',
   default_change: 'Default changed',
-  replan: 'Replan',
 };
 
 const detail = (v: unknown): BlockDetail => blockDetailSchema.parse(v) as BlockDetail;
@@ -176,11 +173,6 @@ export function deviceToday(dayEndHour = 3): string {
 }
 
 const ERROR_TEXT: Record<string, string> = {
-  ai_unavailable: 'Replan is not set up on the server (no AI key).',
-  replan_running: 'A replan is already running.',
-  nothing_pending: 'Nothing has changed since the last replan.',
-  already_decided: 'This proposal was already decided.',
-  not_failed: 'Only a failed replan can be retried.',
   not_found: 'Block not found.',
   archived: 'Archived blocks cannot be edited. Re-run it instead.',
   not_draft: 'Only a draft can be activated or queued.',
@@ -193,7 +185,6 @@ const ERROR_TEXT: Record<string, string> = {
   unresolved_names: 'Choose what to do with every unmatched name first.',
   name_taken: 'An item with that name already exists.',
   invalid_definition: 'The block definition is not valid.',
-  locked: 'This day is locked: late logs are no longer accepted for it.',
   already_paused: 'This block already has a pause. Resume it first.',
   not_paused: 'This block is not paused.',
   not_active: 'Only an active block can be paused.',

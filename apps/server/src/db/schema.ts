@@ -1,11 +1,5 @@
 import { sql } from 'drizzle-orm';
-import type {
-  ExerciseData,
-  LibraryKind,
-  LibrarySource,
-  ProductData,
-  StapleData,
-} from '@replan/shared';
+import type { BlockKind, LibraryKind, LibrarySource, ProductData } from '@replan/shared';
 import {
   blob,
   index,
@@ -92,11 +86,11 @@ export const sessions = sqliteTable('sessions', {
 });
 
 // ---------------------------------------------------------------------------
-// M2: library, blocks, plans, logs, journal, metrics, Replan, imports (SPEC §3)
+// M2: library, blocks, plans, logs, journal, metrics, imports (SPEC §3)
 
 const json = <T>(name: string) => text(name, { mode: 'json' }).$type<T>();
 
-/** Exercises, skincare products and diet staples. */
+/** Library items: skincare products. */
 export const libraryItems = sqliteTable(
   'library_items',
   {
@@ -113,11 +107,10 @@ export const libraryItems = sqliteTable(
     source: text('source').$type<LibrarySource>().notNull(),
     archivedAt: text('archived_at'),
     mergedIntoId: text('merged_into_id').references((): AnySQLiteColumn => libraryItems.id),
-    data: json<ExerciseData | ProductData | StapleData>('data').notNull(),
+    data: json<ProductData>('data').notNull(),
     createdAt: text('created_at').notNull(),
     updatedAt: text('updated_at').notNull(),
   },
-  // Seeded exercises are found by `data.seed_id` (SPEC §11); the seed keeps it unique.
   (t) => [index('library_items_kind_idx').on(t.kind, t.archivedAt)],
 );
 
@@ -126,7 +119,7 @@ export const blocks = sqliteTable(
   'blocks',
   {
     id: text('id').primaryKey(),
-    kind: text('kind', { enum: ['workout', 'skincare', 'diet'] }).notNull(),
+    kind: text('kind').$type<BlockKind>().notNull(),
     name: text('name').notNull(),
     purposeTag: text('purpose_tag'),
     status: text('status', { enum: ['draft', 'active', 'archived'] }).notNull(),
@@ -135,8 +128,6 @@ export const blocks = sqliteTable(
     endDate: text('end_date'),
     queuedAfterBlockId: text('queued_after_block_id').references((): AnySQLiteColumn => blocks.id),
     originBlockId: text('origin_block_id').references((): AnySQLiteColumn => blocks.id),
-    /** Late logs are refused up to and including this local date (SPEC §5.5). */
-    lockThrough: text('lock_through'),
     createdAt: text('created_at').notNull(),
     activatedAt: text('activated_at'),
     archivedAt: text('archived_at'),
@@ -155,13 +146,9 @@ export const blockRevisions = sqliteTable(
     version: integer('version').notNull(),
     effectiveFrom: text('effective_from').notNull(),
     reason: text('reason', {
-      enum: ['build', 'import', 'rerun', 'edit', 'default_change', 'replan'],
+      enum: ['build', 'import', 'rerun', 'edit', 'default_change'],
     }).notNull(),
     definition: json<Record<string, unknown>>('definition').notNull(),
-    /** Reason `replan`: the proposal it records (SPEC §7). */
-    replanProposalId: text('replan_proposal_id').references(
-      (): AnySQLiteColumn => replanProposals.id,
-    ),
     createdAt: text('created_at').notNull(),
   },
   (t) => [uniqueIndex('block_revisions_block_version_idx').on(t.blockId, t.version)],
@@ -197,10 +184,6 @@ export const dayPlans = sqliteTable(
       .notNull()
       .references(() => blockRevisions.id),
     plan: json<Record<string, unknown>>('plan').notNull(),
-    source: text('source', { enum: ['generated', 'replan'] }).notNull(),
-    replanProposalId: text('replan_proposal_id').references(
-      (): AnySQLiteColumn => replanProposals.id,
-    ),
     supersededById: text('superseded_by_id').references((): AnySQLiteColumn => dayPlans.id),
     createdAt: text('created_at').notNull(),
   },
@@ -225,14 +208,7 @@ export const slotLogs = sqliteTable(
     status: text('status', {
       enum: ['done', 'swapped', 'missed', 'late_logged', 'skipped_intentional', 'paused'],
     }).notNull(),
-    detailLevel: text('detail_level', { enum: ['full', 'sets_only'] })
-      .notNull()
-      .default('full'),
     payload: json<Record<string, unknown>>('payload').notNull(),
-    valueSource: text('value_source', { enum: ['manual', 'ai_estimate', 'food_db'] })
-      .notNull()
-      .default('manual'),
-    aiEstimate: json<Record<string, unknown>>('ai_estimate'),
     loggedAt: text('logged_at').notNull(),
     tz: text('tz').notNull(),
     version: integer('version').notNull().default(1),
@@ -294,7 +270,6 @@ export const metricDefinitions = sqliteTable('metric_definitions', {
   valueKind: text('value_kind', { enum: ['number', 'scale', 'text'] }).notNull(),
   scaleMin: real('scale_min'),
   scaleMax: real('scale_max'),
-  reminder: json<Record<string, unknown>>('reminder'),
   archivedAt: text('archived_at'),
   createdAt: text('created_at').notNull(),
 });
@@ -320,50 +295,6 @@ export const metricEntries = sqliteTable(
     deleted: integer('deleted', { mode: 'boolean' }).notNull().default(false),
   },
   (t) => [index('metric_entries_metric_idx').on(t.metricId, t.loggedAt)],
-);
-
-/** One per Replan press. */
-export const replanRequests = sqliteTable(
-  'replan_requests',
-  {
-    id: text('id').primaryKey(),
-    sentAt: text('sent_at').notNull(),
-    status: text('status', { enum: ['sending', 'received', 'failed', 'completed'] }).notNull(),
-    /** block_id → local date. */
-    lockThrough: json<Record<string, string>>('lock_through').notNull(),
-    requestPayload: json<Record<string, unknown>>('request_payload'),
-    model: text('model'),
-    inputTokens: integer('input_tokens'),
-    outputTokens: integer('output_tokens'),
-    costGbp: real('cost_gbp'),
-    /** Why the request failed (SPEC §7 step 4). */
-    error: text('error'),
-  },
-  (t) => [index('replan_requests_sent_idx').on(t.sentAt)],
-);
-
-/** One per affected block. */
-export const replanProposals = sqliteTable(
-  'replan_proposals',
-  {
-    id: text('id').primaryKey(),
-    requestId: text('request_id')
-      .notNull()
-      .references(() => replanRequests.id),
-    blockId: text('block_id')
-      .notNull()
-      .references(() => blocks.id),
-    summary: text('summary'),
-    changes: json<unknown[]>('changes').notNull(),
-    aiRaw: text('ai_raw'),
-    validationErrors: json<unknown[]>('validation_errors')
-      .notNull()
-      .default(sql`'[]'`),
-    status: text('status', { enum: ['pending', 'accepted', 'edited', 'rejected'] }).notNull(),
-    decision: json<Record<string, unknown>>('decision'),
-    decidedAt: text('decided_at'),
-  },
-  (t) => [index('replan_proposals_request_idx').on(t.requestId)],
 );
 
 /** Default-change prompts (SPEC §5.9). */

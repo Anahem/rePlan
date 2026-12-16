@@ -21,8 +21,6 @@ const PLAIN_TABLES = [
   'journal_posts',
   'photos',
   'metric_definitions',
-  'replan_requests',
-  'replan_proposals',
   'swap_prompts',
   'imports',
   'settings',
@@ -44,10 +42,7 @@ export function exportDirFor(config: Pick<Config, 'DATA_DIR'>): string {
 }
 
 function rowsOf(db: Db, table: string): Row[] {
-  const rows = db.$client.prepare(`SELECT * FROM "${table}" ORDER BY rowid`).all() as Row[];
-  // Push keys and subscriptions are secrets for this server only (DECISIONS.md #85).
-  if (table === 'settings') return rows.filter((r) => !String(r.key).startsWith('push.'));
-  return rows;
+  return db.$client.prepare(`SELECT * FROM "${table}" ORDER BY rowid`).all() as Row[];
 }
 
 function columnsOf(db: Db, table: string): string[] {
@@ -66,100 +61,10 @@ const parse = (v: unknown): Record<string, unknown> | null => {
   }
 };
 
-/** slot_logs with the payload and estimate flattened into columns. */
-const LOG_EXTRA = [
-  'set_count',
-  'sets',
-  'text',
-  'notes',
-  'ai_rating',
-  'ai_kcal_low',
-  'ai_kcal_high',
-  'ai_note',
-];
+/** slot_logs with the payload's notes as a column. */
+const LOG_EXTRA = ['notes'];
 function flattenLog(r: Row): Row {
-  const p = parse(r.payload) ?? {};
-  const e = parse(r.ai_estimate);
-  const sets = Array.isArray(p.sets) ? p.sets.length : 0;
-  return {
-    ...r,
-    set_count: p.set_count ?? null,
-    sets,
-    text: p.text ?? null,
-    notes: p.notes ?? null,
-    ai_rating: e?.rating ?? null,
-    ai_kcal_low: e?.kcal_low ?? null,
-    ai_kcal_high: e?.kcal_high ?? null,
-    ai_note: e?.note ?? null,
-  };
-}
-
-const SET_COLUMNS = [
-  'log_id',
-  'block_id',
-  'block_name',
-  'date',
-  'session_key',
-  'slot_key',
-  'item_id',
-  'item_name',
-  'detail_level',
-  'set_number',
-  'set_type',
-  'weight_kg',
-  'reps',
-  'duration_s',
-  'distance_m',
-] as const;
-
-/** One row per set of the latest workout logs (SPEC §9, acceptance test 16). */
-function setRows(db: Db, logs: Row[]): Row[] {
-  const blocks = new Map(rowsOf(db, 'blocks').map((b) => [b.id as string, b]));
-  const items = new Map(
-    (
-      db.$client.prepare('SELECT id, name FROM library_items').all() as {
-        id: string;
-        name: string;
-      }[]
-    ).map((i) => [i.id, i.name]),
-  );
-  const out: Row[] = [];
-  for (const l of logs) {
-    const block = blocks.get(l.block_id as string);
-    if (block?.kind !== 'workout' || l.deleted) continue;
-    if (!['done', 'swapped', 'late_logged'].includes(l.status as string)) continue;
-    const p = parse(l.payload) ?? {};
-    const sets = (Array.isArray(p.sets) ? p.sets : []) as Row[];
-    const base = {
-      log_id: l.id,
-      block_id: l.block_id,
-      block_name: block.name,
-      date: l.date,
-      session_key: l.session_key,
-      slot_key: l.slot_key,
-      item_id: l.actual_item_id,
-      item_name: l.actual_item_id ? (items.get(l.actual_item_id as string) ?? null) : null,
-      detail_level: l.detail_level,
-    };
-    if (l.detail_level === 'sets_only') {
-      // Sets-only logs have a count but no set details: one row per set, blank values.
-      const n = typeof p.set_count === 'number' ? p.set_count : 0;
-      for (let i = 1; i <= n; i++) out.push({ ...base, set_number: i, set_type: 'working' });
-      continue;
-    }
-    sets.forEach((s, i) =>
-      out.push({
-        ...base,
-        set_number: i + 1,
-        set_type: s.set_type,
-        weight_kg: s.weight_kg,
-        reps: s.reps,
-        duration_s: s.duration_s,
-        distance_m: s.distance_m,
-      }),
-    );
-  }
-  return out;
+  return { ...r, notes: parse(r.payload)?.notes ?? null };
 }
 
 /** Latest versions of a versioned table, by the same rules as the app. */
@@ -206,7 +111,6 @@ export function createExport(
     if (t === 'slot_logs') rows = rows.map(flattenLog);
     add(`${t}.csv`, toCsv([...cols, ...extra], latest(t, rows)));
     add(`${t}_history.csv`, toCsv([...cols, ...extra], rows));
-    if (t === 'slot_logs') add('sets.csv', toCsv(SET_COLUMNS, setRows(db, latest(t, rows))));
   }
 
   const taken = new Set<string>();
@@ -236,7 +140,6 @@ export function createExport(
       '',
       "One CSV per table: UTF-8 with BOM, ISO dates, UTC timestamps with each row's time zone.",
       'slot_logs, metric_entries and day_plans hold the latest versions; *_history.csv holds every version.',
-      'sets.csv has one row per set of the latest workout logs.',
       'blocks/*.json are the latest revisions in the import format (item names).',
       body.include_photos ? `photos/ has ${photoCount} photos.` : 'Photos are not included.',
       '',

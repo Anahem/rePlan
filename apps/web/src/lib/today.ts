@@ -3,7 +3,6 @@ import {
   newId,
   swapResponseSchema,
   todayResponseSchema,
-  type DetailLevel,
   type LogCreateBody,
   type LogPayloadInput,
   type SlotLog,
@@ -62,7 +61,6 @@ export const isGap = (log: SlotLog | undefined | null): log is SlotLog =>
 export interface LogInput {
   status: UserLogStatus;
   actualItemId: string | null;
-  detailLevel?: DetailLevel;
   payload: LogPayloadInput;
   /** The log this one replaces (an edit). */
   previous?: SlotLog | null;
@@ -89,7 +87,6 @@ export async function saveLog(target: LogTarget, input: LogInput): Promise<SlotL
     extra_session_name: target.slotKey ? null : (target.extraSessionName ?? null),
     actual_item_id: input.actualItemId,
     status: input.status,
-    detail_level: input.detailLevel ?? 'full',
     payload,
     logged_at: loggedAt,
     supersedes_id: previous?.id ?? null,
@@ -107,7 +104,6 @@ export async function saveLog(target: LogTarget, input: LogInput): Promise<SlotL
         ? null
         : (input.actualItemId ?? target.plannedItemId ?? null),
     status: late ? 'late_logged' : input.status,
-    detailLevel: input.detailLevel ?? 'full',
     payload,
     loggedAt,
     tz: deviceTimeZone(),

@@ -81,9 +81,9 @@ test('journal: post with a photo; it uploads stripped, with rounded coordinates'
   expect(bytes.includes(Buffer.from('TestCam'))).toBe(false);
   expect(bytes.includes(Buffer.from('Exif'))).toBe(false);
 
-  // Filters: photos only shows the post; workout shows nothing from it.
+  // Filters: photos only shows the post, and so does its kind.
   await page.getByLabel('Show').selectOption('photos');
   await expect(page.getByText('Week 1 skin check')).toBeVisible();
-  await page.getByLabel('Kind').selectOption('workout');
-  await expect(page.getByText('Week 1 skin check')).toHaveCount(0);
+  await page.getByLabel('Kind').selectOption('skincare');
+  await expect(page.getByText('Week 1 skin check')).toBeVisible();
 });

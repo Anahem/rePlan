@@ -1,10 +1,8 @@
 import {
   analysisResponseSchema,
   comparisonResponseSchema,
-  exerciseHistoryResponseSchema,
   type AnalysisResponse,
   type ComparisonResponse,
-  type ExerciseHistoryResponse,
 } from '@replan/shared';
 import { api } from './api';
 
@@ -25,10 +23,6 @@ export async function fetchAnalysis(f: AnalysisFilters): Promise<AnalysisRespons
   if (f.purposeTag) p.set('purpose_tag', f.purposeTag);
   const qs = p.toString();
   return analysisResponseSchema.parse(await api(`/api/analysis${qs ? `?${qs}` : ''}`));
-}
-
-export async function fetchExerciseHistory(id: string): Promise<ExerciseHistoryResponse> {
-  return exerciseHistoryResponseSchema.parse(await api(`/api/analysis/exercises/${id}`));
 }
 
 export async function fetchComparison(ids: string[]): Promise<ComparisonResponse> {

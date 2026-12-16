@@ -10,7 +10,7 @@ describe('loadConfig', () => {
   });
 
   it('treats empty strings as unset', () => {
-    expect(loadConfig({ ANTHROPIC_API_KEY: '', PORT: '' }).ANTHROPIC_API_KEY).toBeUndefined();
+    expect(loadConfig({ HEALTHCHECK_URL: '', PORT: '' }).HEALTHCHECK_URL).toBeUndefined();
   });
 
   it('rejects invalid values with a readable error', () => {
@@ -60,20 +60,5 @@ describe('loadConfig', () => {
         SETUP_TOKEN: 'x',
       }),
     ).toThrow(/SETUP_TOKEN/);
-  });
-
-  it('refuses the mock AI in production', () => {
-    expect(() =>
-      loadConfig({
-        NODE_ENV: 'production',
-        ORIGIN: 'https://tracker.x.ts.net',
-        SESSION_SECRET: 'a'.repeat(64),
-        AI_MOCK: '1',
-      }),
-    ).toThrow(/AI_MOCK/);
-  });
-
-  it('needs both price overrides or neither', () => {
-    expect(() => loadConfig({ AI_PRICE_INPUT_GBP_PER_MTOK: '1' })).toThrow(/AI_PRICE/);
   });
 });

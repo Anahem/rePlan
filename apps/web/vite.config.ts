@@ -21,7 +21,7 @@ export default defineConfig({
       manifest: {
         name: APP_NAME,
         short_name: APP_NAME,
-        description: 'Personal workout, skincare and diet planner and log',
+        description: 'Personal skincare and health tracker',
         id: '/',
         start_url: '/',
         scope: '/',
@@ -39,8 +39,6 @@ export default defineConfig({
         globPatterns: ['**/*.{js,css,html,svg,png,webmanifest}'],
         navigateFallback: '/index.html',
         navigateFallbackDenylist: [/^\/api\//],
-        // Push and notification-click handlers (public/push-sw.js).
-        importScripts: ['push-sw.js'],
       },
     }),
   ],

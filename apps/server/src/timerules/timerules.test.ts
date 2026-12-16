@@ -7,7 +7,7 @@ import {
 } from '@replan/shared';
 import { and, eq, isNull } from 'drizzle-orm';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { blocks, dayPlans, events, slotLogs } from '../db/schema.js';
+import { dayPlans, events, slotLogs } from '../db/schema.js';
 import { signedInApp, type TestApp } from '../test-helpers.js';
 
 let t: TestApp;
@@ -20,20 +20,20 @@ async function item(kind: string, name: string, tags: string[]) {
   return res.json().id as string;
 }
 
-const workout = (): BlockDefinitionInput => ({
+const routine = (): BlockDefinitionInput => ({
   schema_version: 1,
-  kind: 'workout',
-  name: 'Legs',
+  kind: 'skincare',
+  name: 'Night',
   duration: { weeks: 4 },
   schedule: {
     pattern: 'daily',
     sessions: [
       {
-        key: 'legs',
-        name: 'Legs',
+        key: 'night',
+        name: 'Night',
         slots: [
-          { key: 'quads', label: 'Quads', tags: ['quads'], default: ids.legPress },
-          { key: 'hams', label: 'Hamstrings', tags: ['hamstrings'], default: ids.rdl },
+          { key: 'serum', label: 'Serum', tags: ['serum'], default: ids.hydrating },
+          { key: 'treat', label: 'Treatment', tags: ['retinoid'], default: ids.retinal },
         ],
       },
     ],
@@ -83,8 +83,8 @@ function log(blockId: string, date: string, over: Record<string, unknown> = {}) 
     id: newId(),
     block_id: blockId,
     date,
-    session_key: 'legs',
-    slot_key: 'quads',
+    session_key: 'night',
+    slot_key: 'serum',
     status: 'done',
     payload: sets,
     logged_at: at(date, '18:00').toISOString(),
@@ -104,9 +104,9 @@ const eventTypes = () =>
 beforeEach(async () => {
   t = await signedInApp(at('2026-11-23'));
   ids = {
-    legPress: await item('exercise', 'Leg Press', ['quads']),
-    hack: await item('exercise', 'Hack Squat', ['quads']),
-    rdl: await item('exercise', 'Romanian Deadlift', ['hamstrings']),
+    hydrating: await item('product', 'Hydrating Serum', ['serum']),
+    hyaluronic: await item('product', 'Hyaluronic Serum', ['serum']),
+    retinal: await item('product', 'Retinal 0.1%', ['retinoid']),
     gel: await item('product', 'Gel Cleanser', ['cleanser']),
     foam: await item('product', 'Foam Cleanser', ['cleanser']),
   };
@@ -115,7 +115,7 @@ afterEach(() => t.close());
 
 describe('local day (acceptance test 4)', () => {
   it('a set logged at 01:30 belongs to the previous date and is not late', async () => {
-    const blockId = await activeBlock(workout(), '2026-11-20');
+    const blockId = await activeBlock(routine(), '2026-11-20');
     t.setNow(at('2026-11-24', '01:30'));
     const view = await today();
     expect(view.date).toBe('2026-11-23');
@@ -129,7 +129,7 @@ describe('local day (acceptance test 4)', () => {
 
 describe('closing days (acceptance test 5)', () => {
   it('marks unlogged slots missed once; paused inside a pause; paused stays out of adherence', async () => {
-    const blockId = await activeBlock(workout(), '2026-11-20');
+    const blockId = await activeBlock(routine(), '2026-11-20');
     expect((await log(blockId, '2026-11-20')).statusCode).toBe(201); // a late log for one slot
     await today();
     let current = currentLogs(rows(blockId));
@@ -156,20 +156,20 @@ describe('closing days (acceptance test 5)', () => {
   });
 
   it('a late log replaces the missed row and is marked late_logged', async () => {
-    const blockId = await activeBlock(workout(), '2026-11-20');
+    const blockId = await activeBlock(routine(), '2026-11-20');
     await today();
     const res = await log(blockId, '2026-11-21');
     expect(res.statusCode, res.body).toBe(201);
     expect(res.json()).toMatchObject({ status: 'late_logged', version: 2 });
     const view = await today('2026-11-21');
     expect(view.kinds[0]?.logs.map((l) => [l.slotKey, l.status]).sort()).toEqual([
-      ['hams', 'missed'],
-      ['quads', 'late_logged'],
+      ['serum', 'late_logged'],
+      ['treat', 'missed'],
     ]);
     expect(eventTypes()).toContain('log.late');
     // Skipping a missed slot on purpose is allowed and stays a skip.
     const skip = await log(blockId, '2026-11-21', {
-      slot_key: 'hams',
+      slot_key: 'treat',
       status: 'skipped_intentional',
       payload: {},
     });
@@ -177,30 +177,9 @@ describe('closing days (acceptance test 5)', () => {
   });
 });
 
-describe('lock and corrections (SPEC §5.5, acceptance test 10 lock rules)', () => {
-  it('refuses late logs up to lock_through; corrections still work and are flagged', async () => {
-    const blockId = await activeBlock(workout(), '2026-11-20');
-    const first = await log(blockId, '2026-11-21');
-    expect(first.statusCode).toBe(201);
-    t.db.update(blocks).set({ lockThrough: '2026-11-22' }).where(eq(blocks.id, blockId)).run();
-    await today();
-    const late = await log(blockId, '2026-11-22');
-    expect(late.statusCode).toBe(409);
-    expect(late.json().error).toBe('locked');
-    const fix = await log(blockId, '2026-11-21', {
-      supersedes_id: first.json().id,
-      payload: { sets: [{ weight_kg: 105, reps: 8 }] },
-    });
-    expect(fix.statusCode, fix.body).toBe(201);
-    expect(fix.json().status).toBe('late_logged');
-    const edited = t.db.select().from(events).where(eq(events.type, 'log.edited')).all();
-    expect(edited.at(-1)?.payload).toMatchObject({ after_lock: true });
-    // Today is not locked.
-    expect((await log(blockId, '2026-11-23')).statusCode).toBe(201);
-  });
-
+describe('corrections (SPEC §5.5)', () => {
   it('archived blocks take corrections but no late logs', async () => {
-    const blockId = await activeBlock(workout(), '2026-11-20');
+    const blockId = await activeBlock(routine(), '2026-11-20');
     const first = await log(blockId, '2026-11-20');
     await t.call('POST', `/api/blocks/${blockId}/archive`);
     expect((await log(blockId, '2026-11-21')).json().error).toBe('block_archived');
@@ -211,7 +190,7 @@ describe('lock and corrections (SPEC §5.5, acceptance test 10 lock rules)', () 
 
 describe('pause and resume (SPEC §5.10)', () => {
   it('extends the end date by the paused days when asked', async () => {
-    const blockId = await activeBlock(workout()); // 2026-11-23 to 2026-12-20
+    const blockId = await activeBlock(routine()); // 2026-11-23 to 2026-12-20
     expect((await t.call('POST', `/api/blocks/${blockId}/pause`, {})).statusCode).toBe(200);
     expect((await t.call('POST', `/api/blocks/${blockId}/pause`, {})).json().error).toBe(
       'already_paused',
@@ -227,8 +206,7 @@ describe('pause and resume (SPEC §5.10)', () => {
   });
 
   it('a planned pause with an end date can extend at once; pause all skips paused blocks', async () => {
-    const w = await activeBlock(workout());
-    const s = await activeBlock(skincare());
+    const w = await activeBlock(routine());
     const res = await t.call('POST', `/api/blocks/${w}/pause`, {
       start_date: '2026-11-25',
       end_date: '2026-11-26',
@@ -237,7 +215,7 @@ describe('pause and resume (SPEC §5.10)', () => {
     expect(res.statusCode, res.body).toBe(200);
     expect((await t.call('GET', `/api/blocks/${w}`)).json().endDate).toBe('2026-12-22');
     const all = await t.call('POST', '/api/pauses', {});
-    expect(all.json().map((p: { blockId: string }) => p.blockId)).toEqual([s]);
+    expect(all.json()).toEqual([]);
     // Resuming a pause that hasn't started cancels it.
     const cancel = await t.call('POST', `/api/blocks/${w}/resume`, {});
     expect(cancel.json()).toMatchObject({ startDate: '2026-11-25', endDate: '2026-11-24' });
@@ -245,14 +223,21 @@ describe('pause and resume (SPEC §5.10)', () => {
     expect(
       (await t.call('POST', `/api/blocks/${w}/pause`, { start_date: '2026-11-01' })).statusCode,
     ).toBe(400);
+    // With nothing paused, pause all pauses the active block.
+    const again = await t.call('POST', '/api/pauses', {});
+    expect(again.json().map((p: { blockId: string }) => p.blockId)).toEqual([w]);
   });
 });
 
 describe('default-change prompt', () => {
-  it('acceptance 8: three workout swaps prompt; Yes revises from tomorrow, past days unchanged', async () => {
-    const blockId = await activeBlock(workout(), '2026-11-20');
+  it('acceptance 8: three swaps in total mode prompt; Yes revises from tomorrow, past days unchanged', async () => {
+    const set = await t.call('PATCH', '/api/settings', {
+      swap_prompts: { skincare: { mode: 'total', threshold: 3 } },
+    });
+    expect(set.statusCode, set.body).toBe(200);
+    const blockId = await activeBlock(routine(), '2026-11-20');
     const swap = (date: string) =>
-      log(blockId, date, { status: 'swapped', actual_item_id: ids.hack });
+      log(blockId, date, { status: 'swapped', actual_item_id: ids.hyaluronic });
     expect((await swap('2026-11-20')).json().promptId).toBeNull();
     expect((await log(blockId, '2026-11-21')).statusCode).toBe(201); // original in between
     expect((await swap('2026-11-22')).json().promptId).toBeNull();
@@ -261,9 +246,9 @@ describe('default-change prompt', () => {
     const view = await today();
     expect(view.prompts).toMatchObject([
       {
-        itemName: 'Hack Squat',
-        plannedName: 'Leg Press',
-        slotLabel: 'Quads',
+        itemName: 'Hyaluronic Serum',
+        plannedName: 'Hydrating Serum',
+        slotLabel: 'Serum',
         trigger: 'total',
         count: 3,
       },
@@ -295,10 +280,10 @@ describe('default-change prompt', () => {
     });
     const after = await today();
     expect(after.prompts).toEqual([]);
-    expect(after.kinds[0]?.plan?.sessions[0]?.slots[0]?.item_id).toBe(ids.legPress); // today unchanged
+    expect(after.kinds[0]?.plan?.sessions[0]?.slots[0]?.item_id).toBe(ids.hydrating); // today unchanged
     expect(JSON.stringify(pastPlan())).toBe(before);
     t.setNow(at('2026-11-24'));
-    expect((await today()).kinds[0]?.plan?.sessions[0]?.slots[0]?.item_id).toBe(ids.hack);
+    expect((await today()).kinds[0]?.plan?.sessions[0]?.slots[0]?.item_id).toBe(ids.hyaluronic);
   });
 
   it('acceptance 9: three consecutive skincare swaps prompt; the original resets the count', async () => {
@@ -331,14 +316,14 @@ describe('default-change prompt', () => {
   });
 
   it('Not now starts the count again; Never stops prompts for the slot', async () => {
-    const blockId = await activeBlock(workout(), '2026-11-17');
+    const blockId = await activeBlock(routine(), '2026-11-17');
     // Logged as the client does: logged_at is the moment of logging, after the answer.
     let clock = at('2026-11-23', '09:00');
     const swap = (date: string) => {
       clock = new Date(clock.getTime() + 60_000);
       return log(blockId, date, {
         status: 'swapped',
-        actual_item_id: ids.hack,
+        actual_item_id: ids.hyaluronic,
         logged_at: clock.toISOString(),
       });
     };

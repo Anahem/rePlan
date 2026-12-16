@@ -3,41 +3,21 @@ import type { LibraryKind } from './library.js';
 import { normalizeTag } from './library.js';
 
 /** Block kinds and the library kind their slots use (SPEC §3, §4). */
-export const BLOCK_KINDS = ['workout', 'skincare', 'diet'] as const;
+export const BLOCK_KINDS = ['skincare'] as const;
 export type BlockKind = (typeof BLOCK_KINDS)[number];
 
 export const ITEM_KIND_FOR_BLOCK: Record<BlockKind, LibraryKind> = {
-  workout: 'exercise',
   skincare: 'product',
-  diet: 'staple',
 };
 
 export const BLOCK_STATUSES = ['draft', 'active', 'archived'] as const;
 export type BlockStatus = (typeof BLOCK_STATUSES)[number];
 
-export const REVISION_REASONS = [
-  'build',
-  'import',
-  'rerun',
-  'edit',
-  'default_change',
-  'replan',
-] as const;
+export const REVISION_REASONS = ['build', 'import', 'rerun', 'edit', 'default_change'] as const;
 export type RevisionReason = (typeof REVISION_REASONS)[number];
 
 /** SPEC §4: the default purpose-tag list (editable in Settings, M9). */
-export const DEFAULT_PURPOSE_TAGS = [
-  'strength',
-  'hypertrophy',
-  'endurance',
-  'deload',
-  'cut',
-  'bulk',
-  'maintain',
-  'barrier repair',
-  'acne',
-  'maintenance',
-] as const;
+export const DEFAULT_PURPOSE_TAGS = ['barrier repair', 'acne', 'maintenance'] as const;
 
 export const WEEKDAYS = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'] as const;
 export type Weekday = (typeof WEEKDAYS)[number];
@@ -407,8 +387,6 @@ export const blockSummarySchema = z.object({
   activatedAt: z.string().nullable(),
   archivedAt: z.string().nullable(),
   latestVersion: z.number().int(),
-  /** Late logs are refused up to and including this date (SPEC §5.5). */
-  lockThrough: z.string().nullable().default(null),
   /** The ongoing or next pause, if any. */
   pause: pauseSchema.nullable().default(null),
 });
@@ -495,8 +473,6 @@ export const importFixSchema = z.discriminatedUnion('action', [
   z.strictObject({
     action: z.literal('create'),
     tags: z.array(z.string().max(40)).max(30).default([]),
-    log_type: z.enum(['weight_reps', 'bodyweight_reps', 'timed', 'distance_time']).optional(),
-    per_side: z.boolean().optional(),
   }),
 ]);
 export type ImportFix = z.input<typeof importFixSchema>;

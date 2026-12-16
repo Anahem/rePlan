@@ -1,10 +1,4 @@
-import {
-  LIBRARY_KINDS,
-  LOG_TYPES,
-  MOVEMENT_PATTERNS,
-  type LibraryItem,
-  type LibraryKind,
-} from '@replan/shared';
+import { LIBRARY_KINDS, type LibraryItem, type LibraryKind } from '@replan/shared';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState, type FormEvent, type ReactNode } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
@@ -22,34 +16,16 @@ import {
   updateLibraryItem,
 } from '../../lib/library';
 
-const LOG_TYPE_LABELS: Record<(typeof LOG_TYPES)[number], string> = {
-  weight_reps: 'Weight × reps',
-  bodyweight_reps: 'Bodyweight reps',
-  timed: 'Timed',
-  distance_time: 'Distance and time',
-};
-
 interface Form {
   kind: LibraryKind;
   name: string;
   tags: string;
   aliases: string;
-  // exercise
-  logType: string;
-  perSide: boolean;
-  primary: string;
-  secondary: string;
-  movement: string;
-  equipment: string;
-  category: string;
-  // product / staple
   brand: string;
-  unit: string;
   notes: string;
 }
 
 const str = (v: unknown) => (typeof v === 'string' ? v : '');
-const list = (v: unknown) => (Array.isArray(v) ? v.join(', ') : '');
 
 function formFrom(item: LibraryItem | null, kind: LibraryKind): Form {
   const d = item?.data ?? {};
@@ -58,15 +34,7 @@ function formFrom(item: LibraryItem | null, kind: LibraryKind): Form {
     name: item?.name ?? '',
     tags: item?.tags.join(', ') ?? '',
     aliases: item?.aliases.join(', ') ?? '',
-    logType: str(d.log_type) || 'weight_reps',
-    perSide: d.per_side === true,
-    primary: list(d.primary_muscles),
-    secondary: list(d.secondary_muscles),
-    movement: str(d.movement_pattern),
-    equipment: str(d.equipment),
-    category: str(d.category),
     brand: str(d.brand),
-    unit: str(d.unit),
     notes: str(d.notes),
   };
 }
@@ -74,19 +42,7 @@ function formFrom(item: LibraryItem | null, kind: LibraryKind): Form {
 const orNull = (s: string) => (s.trim() === '' ? null : s.trim());
 
 function dataFrom(f: Form): Record<string, unknown> {
-  if (f.kind === 'exercise') {
-    return {
-      log_type: f.logType,
-      per_side: f.perSide,
-      primary_muscles: splitList(f.primary),
-      secondary_muscles: splitList(f.secondary),
-      movement_pattern: orNull(f.movement),
-      equipment: orNull(f.equipment),
-      category: orNull(f.category),
-    };
-  }
-  if (f.kind === 'product') return { brand: orNull(f.brand), notes: orNull(f.notes) };
-  return { unit: orNull(f.unit), notes: orNull(f.notes) };
+  return { brand: orNull(f.brand), notes: orNull(f.notes) };
 }
 
 function errorText(err: unknown): string {
@@ -142,7 +98,7 @@ function Editor({ item }: { item: LibraryItem | null }) {
   const kindParam = params.get('kind');
   const initialKind = (LIBRARY_KINDS as readonly string[]).includes(kindParam ?? '')
     ? (kindParam as LibraryKind)
-    : 'exercise';
+    : LIBRARY_KINDS[0];
   const [form, setForm] = useState<Form>(() => formFrom(item, initialKind));
   const [error, setError] = useState('');
   const [saved, setSaved] = useState(false);
@@ -202,10 +158,7 @@ function Editor({ item }: { item: LibraryItem | null }) {
       </h1>
       {item && (
         <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
-          {KIND_LABELS[item.kind].one} ·{' '}
-          {item.source === 'seed'
-            ? 'from the exercise seed'
-            : `added ${formatDateTime(item.createdAt)}`}
+          {KIND_LABELS[item.kind].one} · added {formatDateTime(item.createdAt)}
           {item.archivedAt ? ' · archived' : ''}
         </p>
       )}
@@ -224,7 +177,7 @@ function Editor({ item }: { item: LibraryItem | null }) {
       <form onSubmit={submit}>
         <Card className="mt-4">
           <fieldset disabled={readOnly}>
-            {!item && (
+            {!item && LIBRARY_KINDS.length > 1 && (
               <Field label="Kind">
                 <select
                   className={inputClass}
@@ -254,7 +207,7 @@ function Editor({ item }: { item: LibraryItem | null }) {
                 value={form.tags}
                 onChange={(e) => set('tags', e.target.value)}
                 autoCapitalize="none"
-                placeholder="e.g. quadriceps, barbell"
+                placeholder="e.g. serum, niacinamide"
               />
             </Field>
             <Field label="Aliases (comma-separated)">
@@ -266,106 +219,20 @@ function Editor({ item }: { item: LibraryItem | null }) {
               />
             </Field>
 
-            {form.kind === 'exercise' && (
-              <>
-                <Field label="Log type">
-                  <select
-                    className={inputClass}
-                    value={form.logType}
-                    onChange={(e) => set('logType', e.target.value)}
-                  >
-                    {LOG_TYPES.map((t) => (
-                      <option key={t} value={t}>
-                        {LOG_TYPE_LABELS[t]}
-                      </option>
-                    ))}
-                  </select>
-                </Field>
-                <label className="mt-4 flex min-h-10 items-center gap-2 text-sm font-medium">
-                  <input
-                    type="checkbox"
-                    className="h-5 w-5"
-                    checked={form.perSide}
-                    onChange={(e) => set('perSide', e.target.checked)}
-                  />
-                  One side at a time (reps per side)
-                </label>
-                <Field label="Movement pattern">
-                  <select
-                    className={inputClass}
-                    value={form.movement}
-                    onChange={(e) => set('movement', e.target.value)}
-                  >
-                    <option value="">Not set</option>
-                    {MOVEMENT_PATTERNS.map((m) => (
-                      <option key={m} value={m}>
-                        {m.replace(/_/g, ' ')}
-                      </option>
-                    ))}
-                  </select>
-                </Field>
-                <Field label="Primary muscles">
-                  <input
-                    className={inputClass}
-                    value={form.primary}
-                    onChange={(e) => set('primary', e.target.value)}
-                    autoCapitalize="none"
-                  />
-                </Field>
-                <Field label="Secondary muscles">
-                  <input
-                    className={inputClass}
-                    value={form.secondary}
-                    onChange={(e) => set('secondary', e.target.value)}
-                    autoCapitalize="none"
-                  />
-                </Field>
-                <Field label="Equipment">
-                  <input
-                    className={inputClass}
-                    value={form.equipment}
-                    onChange={(e) => set('equipment', e.target.value)}
-                    autoCapitalize="none"
-                  />
-                </Field>
-                <Field label="Category">
-                  <input
-                    className={inputClass}
-                    value={form.category}
-                    onChange={(e) => set('category', e.target.value)}
-                    autoCapitalize="none"
-                  />
-                </Field>
-              </>
-            )}
-            {form.kind === 'product' && (
-              <Field label="Brand">
-                <input
-                  className={inputClass}
-                  value={form.brand}
-                  onChange={(e) => set('brand', e.target.value)}
-                />
-              </Field>
-            )}
-            {form.kind === 'staple' && (
-              <Field label="Unit">
-                <input
-                  className={inputClass}
-                  value={form.unit}
-                  onChange={(e) => set('unit', e.target.value)}
-                  placeholder="e.g. scoop"
-                />
-              </Field>
-            )}
-            {form.kind !== 'exercise' && (
-              <Field label="Notes">
-                <textarea
-                  className={`${inputClass} min-h-20 py-2`}
-                  value={form.notes}
-                  onChange={(e) => set('notes', e.target.value)}
-                />
-              </Field>
-            )}
+            <Field label="Brand">
+              <input
+                className={inputClass}
+                value={form.brand}
+                onChange={(e) => set('brand', e.target.value)}
+              />
+            </Field>
+            <Field label="Notes">
+              <textarea
+                className={`${inputClass} min-h-20 py-2`}
+                value={form.notes}
+                onChange={(e) => set('notes', e.target.value)}
+              />
+            </Field>
           </fieldset>
         </Card>
         {!readOnly && (

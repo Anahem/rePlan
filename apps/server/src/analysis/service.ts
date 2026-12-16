@@ -4,29 +4,21 @@ import {
   analysisQuerySchema,
   currentEntries,
   currentLogs,
-  dietStats,
   eachSlot,
-  exerciseHistory,
   localDate,
   logPayloadSchema,
   movingAverage,
   productUsage,
-  prs,
-  replanStats,
   streaks,
   swapStats,
-  volume,
-  weeklySets,
   weeksBetween,
-  type AItem,
   type ALog,
   type AnalysisResponse,
   type BlockDefinition,
   type ComparisonResponse,
-  type ExerciseHistoryResponse,
   type PauseRange,
 } from '@replan/shared';
-import { and, eq, gte, inArray, isNull, lt, lte } from 'drizzle-orm';
+import { and, gte, inArray, lt, lte } from 'drizzle-orm';
 import { z } from 'zod';
 import { todayFor } from '../blocks/service.js';
 import type { Conn } from '../db/index.js';
@@ -37,8 +29,6 @@ import {
   libraryItems,
   metricDefinitions,
   metricEntries,
-  replanProposals,
-  replanRequests,
   slotLogs,
   swapPrompts,
 } from '../db/schema.js';
@@ -62,9 +52,7 @@ function toALog(r: LogRow): ALog {
     plannedItemId: r.plannedItemId,
     actualItemId: r.actualItemId,
     status: r.status,
-    detailLevel: r.detailLevel,
     payload: logPayloadSchema.parse(r.payload),
-    aiEstimate: (r.aiEstimate as ALog['aiEstimate']) ?? null,
   };
 }
 
@@ -85,25 +73,13 @@ function logsOf(db: Conn, blockIds: string[], from?: string, to?: string): ALog[
   return currentLogs(rows).map(toALog);
 }
 
-function itemMap(db: Conn): Map<string, AItem & { kind: string }> {
+function itemMap(db: Conn): Map<string, { id: string; name: string; kind: string }> {
   return new Map(
     db
       .select()
       .from(libraryItems)
       .all()
-      .map((r) => {
-        const d = r.data as { primary_muscles?: string[]; per_side?: boolean };
-        return [
-          r.id,
-          {
-            id: r.id,
-            name: r.name,
-            kind: r.kind,
-            primaryMuscles: d.primary_muscles ?? [],
-            perSide: d.per_side === true,
-          },
-        ];
-      }),
+      .map((r) => [r.id, { id: r.id, name: r.name, kind: r.kind }]),
   );
 }
 
@@ -188,15 +164,6 @@ export function analysis(db: Conn, rawQuery: unknown, ctx: ActionContext): Analy
       .filter((p) => p.start <= p.end),
   );
 
-  // Workout
-  const workout = ofKind('workout');
-  const sessionsPerItem = new Map<string, number>();
-  for (const l of workout) {
-    if (l.actualItemId && ['done', 'swapped', 'late_logged'].includes(l.status)) {
-      sessionsPerItem.set(l.actualItemId, (sessionsPerItem.get(l.actualItemId) ?? 0) + 1);
-    }
-  }
-
   // Swaps and prompts
   const sw = swapStats(logs);
   const promptRows = ids.length
@@ -228,13 +195,6 @@ export function analysis(db: Conn, rawQuery: unknown, ctx: ActionContext): Analy
   );
   const usage = productUsage(skin, usedBefore);
 
-  // Diet
-  const staples = db
-    .select({ id: libraryItems.id, name: libraryItems.name })
-    .from(libraryItems)
-    .where(and(eq(libraryItems.kind, 'staple'), isNull(libraryItems.mergedIntoId)))
-    .all();
-
   // Metrics: outside blocks, so only the range applies.
   const dayEnd = getSetting(db, 'day_end_hour');
   const entries = currentEntries(db.select().from(metricEntries).all());
@@ -262,25 +222,11 @@ export function analysis(db: Conn, rawQuery: unknown, ctx: ActionContext): Analy
     })
     .filter((m) => m.points.length > 0);
 
-  // Replan
-  const reqs = db
-    .select()
-    .from(replanRequests)
-    .all()
-    .filter((r) => inRange(r.sentAt));
-  const reqIds = new Set(reqs.map((r) => r.id));
-  const props = db
-    .select()
-    .from(replanProposals)
-    .all()
-    .filter((p) => reqIds.has(p.requestId) && kindOf.has(p.blockId));
-
   const usedItems = new Set<string>();
   for (const l of logs) {
     if (l.actualItemId) usedItems.add(l.actualItemId);
     if (l.plannedItemId) usedItems.add(l.plannedItemId);
   }
-  for (const s of staples) usedItems.add(s.id);
 
   return {
     from,
@@ -297,12 +243,6 @@ export function analysis(db: Conn, rawQuery: unknown, ctx: ActionContext): Analy
     ),
     pauses,
     adherence: adherence(logs),
-    weeklySets: weeklySets(workout, items),
-    volume: volume(workout, items),
-    prs: prs(workout),
-    exercises: [...sessionsPerItem]
-      .map(([id, sessions]) => ({ id, name: items.get(id)?.name ?? id, sessions }))
-      .sort((a, b) => b.sessions - a.sessions || a.name.localeCompare(b.name)),
     swaps: {
       pairs: sw.pairs.slice(0, 50).map((p) => ({
         ...p,
@@ -319,39 +259,7 @@ export function analysis(db: Conn, rawQuery: unknown, ctx: ActionContext): Analy
       usage: usage.usage,
       newProducts: usage.newProducts,
     },
-    diet: dietStats(ofKind('diet'), staples),
     metrics,
-    replan: replanStats({
-      requests: reqs,
-      proposals: props.map((p) => ({
-        kind: kindOf.get(p.blockId)!,
-        status: p.status,
-        changeIds: (p.changes as { change_id: string }[]).map((c) => c.change_id),
-        decision: p.decision as never,
-      })),
-    }),
-  };
-}
-
-/** `GET /api/analysis/exercises/:id`: top set per session across all blocks (SPEC §9). */
-export function exerciseHistoryView(db: Conn, itemId: string): ExerciseHistoryResponse {
-  const item = db.select().from(libraryItems).where(eq(libraryItems.id, itemId)).get();
-  if (!item) throw new ApiError(404, 'not_found');
-  const blockRows = db.select().from(blocks).all();
-  const names = new Map(blockRows.map((b) => [b.id, b.name]));
-  const rows = db.select().from(slotLogs).where(eq(slotLogs.actualItemId, itemId)).all();
-  // Versions superseding these rows may have changed the item, so read the whole chain.
-  const all = logsOf(
-    db,
-    [...new Set(rows.map((r) => r.blockId))],
-    rows.length ? rows.map((r) => r.date).sort()[0] : undefined,
-  );
-  return {
-    item: { id: item.id, name: item.name },
-    points: exerciseHistory(all, itemId).map((p) => ({
-      ...p,
-      blockName: names.get(p.blockId) ?? '',
-    })),
   };
 }
 
@@ -366,7 +274,6 @@ export const compareQuerySchema = z.object({
 export function compareBlocks(db: Conn, rawQuery: unknown, ctx: ActionContext): ComparisonResponse {
   const { block_ids } = parseBody(compareQuerySchema, rawQuery);
   const today = todayFor(db, ctx);
-  const items = itemMap(db);
   const dayEnd = getSetting(db, 'day_end_hour');
   const entries = currentEntries(db.select().from(metricEntries).all());
   const defs = db
@@ -385,9 +292,6 @@ export function compareBlocks(db: Conn, rawQuery: unknown, ctx: ActionContext): 
         const adh = adherence(logs);
         const planned = adh.reduce((s, r) => s + r.planned, 0);
         const done = adh.reduce((s, r) => s + r.done, 0);
-        const weeks = Math.max(1, weeksBetween(b.startDate!, end).length);
-        const sets = weeklySets(logs, items).reduce((s, r) => s + r.value, 0);
-        const vol = volume(logs, items).byExercise.reduce((s, r) => s + r.value, 0);
         const sw = swapStats(logs).rates[0];
         return {
           ...blockView(b),
@@ -399,8 +303,6 @@ export function compareBlocks(db: Conn, rawQuery: unknown, ctx: ActionContext): 
           planned,
           skipped: adh.reduce((s, r) => s + r.skipped, 0),
           missed: adh.reduce((s, r) => s + r.missed, 0),
-          weeklySets: b.kind === 'workout' ? Math.round((sets / weeks) * 10) / 10 : 0,
-          volumeKg: Math.round(vol),
           swaps: sw?.swapped ?? 0,
           swapRate: sw?.rate ?? null,
           metrics: defs

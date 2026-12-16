@@ -12,7 +12,6 @@ const EMPTY: MetricFormValue = {
   valueKind: 'number',
   scaleMin: '1',
   scaleMax: '5',
-  reminder: { type: 'none' },
 };
 
 /** More → Metrics (SPEC §8): definitions with their latest value. */
@@ -52,7 +51,6 @@ export function MetricsList() {
                 value_kind: v.valueKind,
                 scale_min: v.valueKind === 'scale' ? toNum(v.scaleMin) : null,
                 scale_max: v.valueKind === 'scale' ? toNum(v.scaleMax) : null,
-                reminder: v.reminder,
               });
               setAdding(false);
               await qc.invalidateQueries({ queryKey: METRICS_KEY });

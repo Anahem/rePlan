@@ -5,7 +5,6 @@ import {
   metricEditBodySchema,
   metricEntryBodySchema,
   metricEntryDeleteBodySchema,
-  metricReminderSchema,
   newId,
   type Metric,
   type MetricEntry,
@@ -49,7 +48,6 @@ export function toEntry(row: EntryRow): MetricEntry {
 
 function toMetric(row: MetricRow, entries: EntryRow[]): Metric {
   const current = currentEntries(entries.filter((e) => e.metricId === row.id));
-  const reminder = metricReminderSchema.safeParse(row.reminder);
   return {
     id: row.id,
     name: row.name,
@@ -57,7 +55,6 @@ function toMetric(row: MetricRow, entries: EntryRow[]): Metric {
     valueKind: row.valueKind,
     scaleMin: row.scaleMin,
     scaleMax: row.scaleMax,
-    reminder: reminder.success ? reminder.data : { type: 'none' },
     archivedAt: row.archivedAt,
     createdAt: row.createdAt,
     latest: current[0] ? toEntry(current[0]) : null,
@@ -116,7 +113,6 @@ export function createMetric(db: Conn, raw: unknown, ctx: ActionContext): Metric
         valueKind: body.value_kind,
         scaleMin: scale ? body.scale_min : null,
         scaleMax: scale ? body.scale_max : null,
-        reminder: body.reminder,
         createdAt: ctx.now.toISOString(),
       })
       .run();
@@ -139,7 +135,6 @@ export function editMetric(db: Conn, id: string, raw: unknown, ctx: ActionContex
       unit: body.unit === undefined ? row.unit : body.unit || null,
       scaleMin: row.valueKind === 'scale' ? (body.scale_min ?? row.scaleMin) : null,
       scaleMax: row.valueKind === 'scale' ? (body.scale_max ?? row.scaleMax) : null,
-      reminder: body.reminder ?? row.reminder,
     };
     if (
       row.valueKind === 'scale' &&
@@ -156,14 +151,12 @@ export function editMetric(db: Conn, id: string, raw: unknown, ctx: ActionContex
         unit: row.unit,
         scale_min: row.scaleMin,
         scale_max: row.scaleMax,
-        reminder: row.reminder,
       },
       after: {
         name: next.name,
         unit: next.unit,
         scale_min: next.scaleMin,
         scale_max: next.scaleMax,
-        reminder: next.reminder,
       },
     });
     return getMetric(tx, id);

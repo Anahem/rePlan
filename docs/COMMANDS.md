@@ -155,26 +155,25 @@ The app is a PWA, so the phone may keep showing the old version for a moment aft
    `/api/health`). If it is, open the app once more with good signal and Tailscale on.
 
 Avoid deleting the Home Screen app to "clear the cache": it also wipes any logs that haven't
-synced yet, signs you out and turns notifications off. If you ever must, open the app first
+synced yet and signs you out. If you ever must, open the app first
 and check no log on Today says "not synced", then re-add it from Safari (Share → Add to
-Home Screen), sign in with your passkey and turn notifications back on in Settings.
+Home Screen), sign in with your passkey.
 
 ## 6. Troubleshooting
 
-| What you see                                             | What to do                                                                                                     |
-| -------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
-| `ssh: … Connection timed out`                            | Turn Tailscale on (PC); check the server is up in your VPS provider's panel                                    |
-| `Permission denied (publickey)`                          | You're on a PC or user without your key; use the PC that has the `my-pc` key, user `anahem`                    |
-| `DEPLOY FAILED: …`                                       | Old app still runs. Paste the output to Claude. More detail: `tail -80 /srv/tracker/logs/deploy.log` (VPS)     |
-| Deploy says `permission denied` under `~/.docker`        | VPS: `sudo chown -R anahem:anahem /home/anahem/.docker`, then deploy again                                     |
-| Deploy: `files tracked by git were edited` / `not main`  | Something changed on the server. Paste `cd /srv/tracker && git status` to Claude before changing anything      |
-| `can't reach Docker` / `permission denied … docker.sock` | Sign in as `anahem` (who is in the `docker` group); `exit` and sign in again                                   |
-| App won't start                                          | VPS: `docker compose logs --tail 100 app`; config errors name the setting in `.env`                            |
-| Phone shows the old version                              | Section 5                                                                                                      |
-| Address won't load on the phone                          | Tailscale on, on the phone? VPS: `tailscale serve status`                                                      |
-| No notifications                                         | Open from the Home Screen, not Safari; iPhone Settings → Notifications → rePlan; More → Settings → send a test |
-| Lost the passkey                                         | Sign-in screen → **Use a recovery code**, then add a new passkey                                               |
-| Disk filling up                                          | VPS: `docker system prune` (removes old images); `du -sh /srv/tracker/data/*`                                  |
+| What you see                                             | What to do                                                                                                 |
+| -------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------- |
+| `ssh: … Connection timed out`                            | Turn Tailscale on (PC); check the server is up in your VPS provider's panel                                |
+| `Permission denied (publickey)`                          | You're on a PC or user without your key; use the PC that has the `my-pc` key, user `anahem`                |
+| `DEPLOY FAILED: …`                                       | Old app still runs. Paste the output to Claude. More detail: `tail -80 /srv/tracker/logs/deploy.log` (VPS) |
+| Deploy says `permission denied` under `~/.docker`        | VPS: `sudo chown -R anahem:anahem /home/anahem/.docker`, then deploy again                                 |
+| Deploy: `files tracked by git were edited` / `not main`  | Something changed on the server. Paste `cd /srv/tracker && git status` to Claude before changing anything  |
+| `can't reach Docker` / `permission denied … docker.sock` | Sign in as `anahem` (who is in the `docker` group); `exit` and sign in again                               |
+| App won't start                                          | VPS: `docker compose logs --tail 100 app`; config errors name the setting in `.env`                        |
+| Phone shows the old version                              | Section 5                                                                                                  |
+| Address won't load on the phone                          | Tailscale on, on the phone? VPS: `tailscale serve status`                                                  |
+| Lost the passkey                                         | Sign-in screen → **Use a recovery code**, then add a new passkey                                           |
+| Disk filling up                                          | VPS: `docker system prune` (removes old images); `du -sh /srv/tracker/data/*`                              |
 
 To roll back a bad deploy, follow [`SETUP.md` → Updates → If a deploy fails](../deploy/SETUP.md#updates)
 (ask Claude first; it needs the old commit the script printed).
@@ -210,14 +209,14 @@ keeps the docs up to date; you merge on GitHub and deploy with section 3.
 
 Both imports are in the app, not on the command line: **More → Import**.
 
-**Library CSV** (skincare products, exercises, …):
+**Library CSV** (skincare products):
 
 1. Prepare the file with [`docs/import/skincare-products-guide.md`](import/skincare-products-guide.md).
 2. More → Import → **Library CSV** tab → choose the file (or paste its text) → **Preview**.
 3. Each row shows as **new**, **exists** or **error**. **Confirm** adds only the new rows; fix
    error rows in the file and import it again.
 
-**Block JSON** (a whole workout or skincare block):
+**Block JSON** (a whole skincare block):
 
 1. More → Import → **Block JSON** tab → choose the `.json` file (or paste it) → **Preview**.
 2. Fix any errors it lists in the file and preview again. For each name it can't match, choose
@@ -225,6 +224,22 @@ Both imports are in the app, not on the command line: **More → Import**.
    matches) or **Create new**.
 3. **Import as draft**, then open the block under **Blocks** to check it and activate it.
    **Reject the whole import** saves nothing.
+
+**One-off: the deploy that removes workout and diet** (migration `0006`, deletes data). Before
+it, copy the database to the PC; after it, delete the leftover photo files. Full steps:
+[`SETUP.md`](../deploy/SETUP.md) → Updates → "The workout and diet removal".
+
+```sh
+cd /srv/tracker && docker compose exec -T app node dist/cli/backup.js /data/backups/before-overhaul.db   # VPS, before
+```
+
+```powershell
+scp anahem@tracker:/srv/tracker/data/backups/before-overhaul.db .   # PC, before
+```
+
+```sh
+cd /srv/tracker && docker compose exec app node dist/cli/prune-photos.js --dry-run   # VPS, after; then again without --dry-run
+```
 
 ## 9. Not set up yet
 

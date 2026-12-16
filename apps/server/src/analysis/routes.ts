@@ -6,7 +6,7 @@ import { events } from '../db/schema.js';
 import { requestTz } from '../events.js';
 import { createExport, takeExport } from '../export/service.js';
 import type { ActionContext } from '../library/service.js';
-import { analysis, compareBlocks, exerciseHistoryView } from './service.js';
+import { analysis, compareBlocks } from './service.js';
 
 interface Deps {
   config: Config;
@@ -28,9 +28,6 @@ export function registerAnalysisRoutes(app: FastifyInstance, deps: Deps): void {
 
   app.get('/api/analysis', async (req) => analysis(db, req.query, ctx(req)));
   app.get('/api/analysis/compare', async (req) => compareBlocks(db, req.query, ctx(req)));
-  app.get<IdParams>('/api/analysis/exercises/:id', async (req) =>
-    exerciseHistoryView(db, req.params.id),
-  );
 
   app.post('/api/exports', async (req, reply) => {
     reply.code(201);

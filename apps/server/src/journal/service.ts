@@ -80,7 +80,7 @@ export function toPosts(db: Conn, rows: PostRow[]): Post[] {
     id: r.id,
     blockId: r.blockId,
     blockName: byBlock.get(r.blockId)?.name ?? '',
-    kind: byBlock.get(r.blockId)?.kind ?? 'workout',
+    kind: byBlock.get(r.blockId)?.kind ?? 'skincare',
     date: r.date,
     text: r.text,
     createdAt: r.createdAt,

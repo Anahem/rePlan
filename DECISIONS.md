@@ -886,3 +886,79 @@ Amends #48 now that M5 is built.
   100 items are listed; search narrows beyond that.
 - For a block where every day is the same, the "Every day" pattern stays the simplest choice;
   the copy actions are for weekly blocks with some differences between days.
+
+### 94. Replan removed completely; migrations run with foreign keys off — 2026-12-16 IST
+
+- Puneet approved the overhaul to a personal skincare and health tracker on 2026-12-15 and
+  asked for Replan to be **deleted, not hidden**. This reverses SPEC §7, principle 3, §5.5's
+  lock, M7 and acceptance tests 10, 11, 12 and 17; SPEC.md is updated to match.
+- Removed: `apps/server/src/replan/`, the Replan screens and button, `packages/shared/src/replan.ts`,
+  `@anthropic-ai/sdk`, every `AI_*` and `ANTHROPIC_API_KEY` setting, the Replan part of
+  Settings and Analysis, and the e2e spec.
+- Migration `0005_remove_replan` drops `replan_requests` and `replan_proposals`,
+  `blocks.lock_through`, `block_revisions.replan_proposal_id`, and `day_plans.source` and
+  `replan_proposal_id`; revisions with reason `replan` become `edit`, and `replan.*` and
+  `proposal.decided` events are deleted. Day plans that Replan wrote stay as they are (they
+  are past or will be regenerated).
+- Without the lock, a late log is refused only on an archived block (`block_archived`).
+- SQLite can't drop a column that a foreign key references, so drizzle-kit rebuilds those
+  tables, and the rebuild fails inside a migration with foreign keys on. Migrations run in one
+  transaction, where `PRAGMA foreign_keys` can't change, so `openDb` now turns foreign keys
+  off, migrates, runs `PRAGMA foreign_key_check` (any broken reference stops the start-up
+  with an error, before the app serves anything) and turns them back on.
+
+### 95. Workout and diet removed with their data — 2026-12-16 IST
+
+- Puneet's words (2026-12-15): "Remove all existing data for those two types, including the
+  database entries, so all the hundreds of exercises." Skincare, metrics, journal posts on
+  skincare blocks and auth are kept. Reverses the workout and diet parts of SPEC §1–§6, §9,
+  §11 (exercise seed) and acceptance tests 6 and 7; SPEC.md is updated to match.
+- Kinds left: block kind `skincare`, library kind `product`, library sources `user` and
+  `import` (seeded rows that remain become `user`). Supplements and cycle come next.
+- Migration `0006_remove_workout_diet` deletes, in one transaction: blocks of kind `workout`
+  and `diet` with their revisions, day plans, pauses, logs, swap prompts, journal posts and
+  photo rows; library items of kind `exercise` and `staple` (the seeded exercises included);
+  events about any of those rows (by `entity_id` or `payload.block_id`); block imports of
+  those kinds. References to deleted rows (`queued_after_block_id`, `origin_block_id`,
+  `merged_into_id`) are cleared first. It strips `sets`, `set_count` and `text` from log
+  payloads, drops `slot_logs.detail_level`, `value_source` and `ai_estimate`, and removes
+  the workout and diet keys from the `swap_prompts` and `notifications` settings.
+  `metric_entries.value_source` stays (metrics are kept as they are).
+- This deletes data and can't be undone from inside the app: the PR asks Puneet to copy the
+  database before deploying. `deploy.sh` also snapshots it to
+  `data/backups/pre-deploy-<commit>.db`.
+- Photo **files** of deleted posts stay on disk (a migration shouldn't touch files). A new
+  CLI, `node dist/cli/prune-photos.js [--dry-run]`, deletes `.jpg` files under the photo
+  folder that no `photos` row points at; it is run by hand after the deploy.
+- A log payload is now `{ schema_version, notes }` and not strict, so `sets` or `text` from
+  an app version still cached on the phone are dropped instead of refused; an outbox entry's
+  old `detail_level` is accepted and ignored. Otherwise a queued offline log from the old
+  version would never sync.
+- The swap-prompt default for skincare stays `consecutive`; `total` mode is kept as a setting
+  (acceptance test 8 now runs in that mode).
+- Export: `sets.csv` is gone; logs keep a `notes` column.
+
+### 96. Reminders and push notifications removed — 2026-12-16 IST
+
+- Puneet (2026-12-16): "I don't want any reminders … Remove the reminders mechanic for now, we
+  can revisit later." The app is a checklist. Reverses SPEC §5.2's push at block end, §6's
+  notification settings and Web Push, §8's metric reminders and that part of M9.
+- Removed: the server `push/` module (VAPID keys, subscriptions, `runReminders`, the
+  every-minute reminder job, `/api/push/*`), `web-push`, the service worker's `push-sw.js`,
+  the Notifications and Reminder times sections in Settings, and each metric's reminder.
+  `/api/settings` moved to `apps/server/src/settings-routes.ts` and now returns
+  `{ settings }` only.
+- Migration `0007_remove_reminders` deletes the `notifications` and `push.*` settings rows
+  (the server's push keys and the phone's subscription) and drops
+  `metric_definitions.reminder`. Coming back to reminders later means a new key pair and
+  turning notifications on again on the phone.
+- Kept: the "ending soon" banner on Today (`block_end_reminder_days`), which shows in the
+  app and sends nothing. Its Settings label is now "“Ending soon” on Today (days before)";
+  the setting key is unchanged so no data moves.
+- The block builder's rules hint says "notes for yourself" instead of "reminders".
+
+### 97. The app keeps its name — 2026-12-16 IST
+
+- Puneet (2026-12-16): don't rename the app, the GitHub repository (`Anahem/rePlan`) or the
+  server folder (`/srv/tracker`). This replaces the planned rename to "tracker" (and the third
+  overhaul PR): `APP_NAME`, package names (`@replan/*`), cookies, storage keys and docs stay.

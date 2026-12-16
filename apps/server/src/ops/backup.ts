@@ -12,7 +12,6 @@ const COUNTED = [
   'journal_posts',
   'photos',
   'metric_entries',
-  'replan_requests',
   'events',
 ] as const;
 

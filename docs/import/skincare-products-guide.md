@@ -17,22 +17,19 @@ it is in the code (`packages/shared/src/csv.ts`, `apps/server/src/imports/servic
 
 ## Columns
 
-The header must use exactly these names (any order, any letter case). **Any other column, such
-as `brand` or `notes`, makes the whole file fail** with "Unknown column(s)". Only `name` and
-`kind` have to be present, but keeping all eight is simplest.
+The header must use exactly these names (any order, any letter case). Any other column makes
+the whole file fail with "Unknown column(s)". Only `name` and `kind` have to be present, but
+keeping all six is simplest. (Until December 2026 the file had exercise columns instead of
+`brand` and `notes`; those were removed with workouts, DECISIONS.md #95.)
 
-| Column            | For products                                      | Rules                                                    |
-| ----------------- | ------------------------------------------------- | -------------------------------------------------------- |
-| `name`            | Full product name, ideally with the brand         | Required, 1–120 characters                               |
-| `kind`            | Always `product`                                  | `exercise`, `product` or `staple`; case doesn't matter   |
-| `tags`            | Product type, actives, time of day                | List separated by `;`                                    |
-| `aliases`         | Short names you might type or use in a block file | List separated by `;`                                    |
-| `log_type`        | Leave empty                                       | Exercise only. If filled, must be a valid exercise value |
-| `per_side`        | Leave empty                                       | Exercise only. If filled, must be true/false/yes/no/1/0  |
-| `equipment`       | Leave empty                                       | Exercise only, ignored for products                      |
-| `primary_muscles` | Leave empty                                       | Exercise only, ignored for products                      |
-
-A product row therefore ends in four empty cells: `...,tags,aliases,,,,`.
+| Column    | For products                                      | Rules                          |
+| --------- | ------------------------------------------------- | ------------------------------ |
+| `name`    | Full product name, ideally with the brand         | Required, 1–120 characters     |
+| `kind`    | Always `product`                                  | `product`; case doesn't matter |
+| `tags`    | Product type, actives, time of day                | List separated by `;`          |
+| `aliases` | Short names you might type or use in a block file | List separated by `;`          |
+| `brand`   | The brand, e.g. `CeraVe`                          | Optional, up to 500 characters |
+| `notes`   | Anything to remember, e.g. "Alternate nights"     | Optional, up to 500 characters |
 
 ## Tags
 
@@ -65,10 +62,9 @@ CLEANSER` count as the same name.
 
 ## Brand and notes
 
-The app stores a **brand** and **notes** for each product, but the CSV has no columns for them
-(SPEC §4 lists only the eight columns above). Put the brand at the start of the name if you want
-it searchable. Brand and notes can be filled in afterwards on each product's page (More →
-Library → product).
+Both are optional and are saved on the product. Put the brand in the name as well if you want
+to find the product by typing the brand. They can also be changed later on each product's page
+(More → Library → product).
 
 ## Importing
 
@@ -83,6 +79,6 @@ Library → product).
 Copy the header line exactly; each product is one more line like the second.
 
 ```csv
-name,kind,tags,aliases,log_type,per_side,equipment,primary_muscles
-CeraVe Hydrating Facial Cleanser,product,cleanser;am;pm,Hydrating Cleanser;CeraVe Cleanser,,,,
+name,kind,tags,aliases,brand,notes
+CeraVe Hydrating Facial Cleanser,product,cleanser;am;pm,Hydrating Cleanser;CeraVe Cleanser,CeraVe,
 ```
