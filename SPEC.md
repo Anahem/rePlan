@@ -2,15 +2,15 @@
 
 ## 1. Summary and scope
 
-Build a single-user Progressive Web App (PWA) for iPhone that plans and logs **skincare** routines as a checklist, plus free-form **body metrics**. It runs on a small VPS reachable only over Tailscale. It is a personal tracker, customised for one person and never shared. There is no AI.
+Build a single-user Progressive Web App (PWA) for iPhone that plans and logs three checklists — **skincare**, **supplements** and a **cycle** (doses that can change over the cycle) — plus free-form **body metrics**. It runs on a small VPS reachable only over Tailscale. It is a personal tracker, customised for one person and never shared. There is no AI.
 
-> **2026-12-15 overhaul (approved by Puneet):** workout, diet and Replan were removed completely, code and data (DECISIONS.md #94, #95). Reminders and push notifications were removed too (DECISIONS.md #96). The app keeps its name (DECISIONS.md #97). Supplements and cycle blocks with a dose field follow next; this spec is updated with each change.
+> **2026-12-15 overhaul (approved by Puneet):** workout, diet and Replan were removed completely, code and data (DECISIONS.md #94, #95). Reminders and push notifications were removed too (DECISIONS.md #96). The app keeps its name (DECISIONS.md #97). Supplements and cycle blocks with a plain-text dose were added on 2026-12-16 (DECISIONS.md #98), and the "ending soon" banner was removed.
 
 **How to use this spec:** it is complete on its own. Build in the order of section 12. Where a detail is not specified, choose the simplest option that respects the principles below, and note the choice in `DECISIONS.md` at the repo root.
 
 **Principles (non-negotiable):**
 
-1. **Blocks define the activity, never the dosage.** Block templates hold products and their order — never weights, reps, amounts or macros. (The supplement and cycle dose field that comes next is an approved exception.)
+1. **Blocks define the activity and the planned dose, nothing else.** Block templates hold items, their order and an optional plain-text dose per slot (approved exception, DECISIONS.md #98) — never weights, reps, sets, amounts or macros as separate fields.
 2. **Append-only history.** Nothing is overwritten or hard-deleted. Edits create new versions; every action writes an event (section 3).
 3. **No AI.** Nothing calls an AI service. Everything works offline and costs nothing (Replan was removed, DECISIONS.md #94).
 4. **Single user.** One account, one person. No multi-tenancy, no sharing.
@@ -21,8 +21,8 @@ Build a single-user Progressive Web App (PWA) for iPhone that plans and logs **s
 
 | Term | Meaning |
 | --- | --- |
-| Library item | A reusable skincare product, with tags |
-| Block | A plan for one area (skincare) over a date range or open-ended |
+| Library item | A reusable skincare product or supplement (supplements and cycle share one list), with tags |
+| Block | A plan for one area (skincare, supplements or cycle) over a date range or open-ended |
 | Revision | An immutable version of a block's definition |
 | Session | A part of a day inside a block: "AM", "PM" |
 | Slot | An ordered position in a session with a tag rule, optional default item and optional guidance text |
@@ -153,8 +153,8 @@ All IDs are ULIDs (text). Timestamps are UTC ISO-8601; every user action also st
 
 | Table | Purpose | Columns |
 | --- | --- | --- |
-| `library_items` | Products | id, kind (`product`), name, aliases (JSON string\[\]), tags (JSON string\[\], lowercase), source (`user`, `import`), archived\_at, merged\_into\_id, data (JSON: see below), created\_at |
-| `blocks` | Block header | id, kind (`skincare`), name, purpose\_tag, status (`draft`, `active`, `archived`), start\_date, end\_date (null = until disabled), queued\_after\_block\_id, origin\_block\_id (set on re-runs), created\_at, activated\_at, archived\_at |
+| `library_items` | Products and supplements | id, kind (`product`, `supplement`), name, aliases (JSON string\[\]), tags (JSON string\[\], lowercase), source (`user`, `import`), archived\_at, merged\_into\_id, data (JSON: see below), created\_at |
+| `blocks` | Block header | id, kind (`skincare`, `supplements`, `cycle`), name, purpose\_tag, status (`draft`, `active`, `archived`), start\_date, end\_date (null = until disabled), queued\_after\_block\_id, origin\_block\_id (set on re-runs), created\_at, activated\_at, archived\_at |
 | `block_revisions` | Immutable block definitions | id, block\_id, version, effective\_from (local date), reason (`build`, `import`, `rerun`, `edit`, `default_change`), definition (JSON, section 4), created\_at |
 | `block_pauses` | Pauses | id, block\_id, start\_date, end\_date (null while ongoing), reason, extend\_end (bool) |
 | `day_plans` | Concrete plan per block per date | id, block\_id, date, revision\_id, plan (JSON: sessions → slots with resolved item and guidance), superseded\_by\_id, created\_at |
@@ -169,7 +169,9 @@ All IDs are ULIDs (text). Timestamps are UTC ISO-8601; every user action also st
 | `events` | Append-only history | id, at, tz, type, entity\_type, entity\_id, payload (JSON). Never updated or deleted |
 | `credentials`, `recovery_codes`, `sessions` | Auth | passkey public keys and counters; hashed one-time codes with used\_at; session tokens with expiry |
 
-**`library_items.data`:** `product`: brand, notes.
+**`library_items.data`:** `product` and `supplement`: brand, notes.
+
+**Kinds:** skincare blocks use `product` items; supplements and cycle blocks both use `supplement` items (one shared list).
 
 **`slot_logs.payload`:** `{ schema_version, notes }`. Fields older app versions sent (workout `sets`, diet `text`) are dropped, not refused (DECISIONS.md #95).
 
@@ -204,11 +206,11 @@ A block definition is JSON. The same format is stored in `block_revisions.defini
 
 Field rules:
 
-- `kind`: `skincare`. `purpose_tag`: free text from an editable list (defaults: barrier repair, acne, maintenance).
+- `kind`: `skincare`, `supplements` or `cycle`. `purpose_tag`: free text from an editable list (defaults: barrier repair, acne, maintenance).
 - `duration`: one of `{ "weeks": n }`, `{ "end_date": "YYYY-MM-DD" }` or `{ "open_ended": true }`. The start date is chosen at activation.
 - `schedule.pattern`: `weekly` (keys `mon`…`sun`, empty array = rest day) or `daily` (`"sessions": [...]` repeated every day).
 - Session: `key` (unique in the day), `name`, `slots` (ordered).
-- Slot: `key` (unique in the session), `label`, `tags` (an item is allowed if it has **all** of them), optional `default` (item name), optional `guidance` (free text). A slot needs a `default`, a `guidance`, or both.
+- Slot: `key` (unique in the session), `label`, `tags` (an item is allowed if it has **all** of them), optional `default` (item name), optional `guidance` (free text), optional `dose` (free text, up to 120 characters, e.g. "2 capsules" or "250 mg") and optional `dose_steps` (`[{ "from_week": 5, "dose": "500 mg" }]`: planned changes, in week order, week 1 starting on the block's start date; needs `dose`). A slot needs a `default`, a `guidance`, or both. An unplanned dose change is an ordinary edit, effective today.
 - `rules`: free-text notes for yourself (e.g. "No retinoid and exfoliant the same night").
 - **Never** include weights, reps, sets, amounts or macros. Reject unknown fields with a clear error.
 
@@ -237,7 +239,6 @@ Implement each rule as a pure, unit-tested function in `packages/shared`.
 
 - `draft` → `active` → `archived`. At most **one active block per kind**. Activating asks for a start date (default today).
 - A draft can be **queued** after the active block of its kind; it activates the day after that block ends.
-- **Ending soon:** `block_end_reminder_days` (default 7, editable; 1 is a common choice) shows a banner on Today before `end_date`. No notification is sent (DECISIONS.md #96).
 - When an active block passes its end date it archives automatically. With nothing queued, Today shows "No active plan" for that kind.
 - **Re-run:** copies an archived or active block into a new draft, starting from either the **original** revision or the **latest** revision (user chooses). Sets `origin_block_id`.
 - **Editing an active block** creates a new revision effective from today. Slots already logged today keep their plan; future day plans regenerate. Past days never change.
@@ -290,16 +291,16 @@ Mobile-first (iPhone, portrait), installable to the home screen, dark and light 
 
 | Screen | Contents and behaviour |
 | --- | --- |
-| **Today** | Header: local date and offline indicator. One card per kind with an active block, each listing its sessions and slots in order. Each slot shows planned item or guidance, status chip, and tap targets: **Done**, **Swap**, **Skip on purpose**, **Log**. "+ Extra session" per kind (e.g. Mask). Kinds with no active block show "No active plan" and a button to activate or queue one. A banner shows blocks ending soon. A date picker opens any past date for backfill. |
+| **Today** | Header: local date and offline indicator. One card per kind with an active block, each listing its sessions and slots in order. Each slot shows planned item or guidance, the dose for that date, status chip, and tap targets: **Done**, **Swap**, **Skip on purpose**, **Log**. "+ Extra session" per kind (e.g. Mask). Each session has **Mark all done** (logs every open slot as done). Kinds with no active block show "No active plan" and a button to activate or queue one. A date picker opens any past date for backfill. |
 | **Log sheet** | Notes on a step (Done or Swapped); remove the log. |
 | **Swap picker** | Alternatives per section 5.8 with **Show all**. Picking one saves the swap. |
 | **Timeline** | Reverse-chronological feed merging logs, journal posts with photo thumbnails, metric entries and system events (pauses, block changes). Filters: kind, block, posts only, photos only. Tapping a day opens plan-vs-actual for that day. |
 | **Journal composer** | Pick block (active, or archived if the date is in range), date, text and/or photos from camera or library. Photos upload through the background queue. |
 | **Blocks** | Lists by kind: active, queued, drafts, archived. Block detail: definition by day, revisions history, pauses, Activate, Queue, Pause/Resume, Edit (creates a revision), Re-run (original or latest), Archive, Export JSON. |
-| **Block builder** | Create or edit a definition: pattern (weekly/daily), sessions, ordered slots with label, tags (chips with autocomplete), default item (filtered by tags), guidance, rules. Validates with the same zod schema as import. |
+| **Block builder** | Create or edit a definition: pattern (weekly/daily), sessions, ordered slots with label, tags (chips with autocomplete), default item (filtered by tags), guidance, dose and dose changes ("5: 500 mg" lines), rules. Validates with the same zod schema as import. |
 | **Analysis** | Section 9. |
 | **More** | Library (search, filter by kind and tag, create, edit, archive, merge), Metrics (definitions + quick entry), Import, Export, Settings, Sign-in & devices. |
-| **Settings** | Day end hour, "ending soon" days, swap-prompt thresholds and mode per kind, purpose-tag list, photo max size. |
+| **Settings** | Day end hour, swap-prompt thresholds and mode per kind, purpose-tag list, photo max size. |
 
 Notifications: none. The app is a checklist; reminders and Web Push were removed on 2026-12-16 at Puneet's request (DECISIONS.md #96), to be revisited later.
 
@@ -338,7 +339,7 @@ All analysis runs on the server over the latest log versions. Every view has fil
 | --- | --- |
 | Adherence | Per block and kind, per week: planned slots vs `done` + `swapped` + `late_logged`. Paused slots are excluded from the denominator; `skipped_intentional` and `missed` are shown as separate counts. |
 | Swaps | Most common swaps per slot, swap rate per block, default-change prompt answers. |
-| Skincare | Streaks per session (AM/PM), product usage counts, swaps to new products. |
+| Streaks & use | Streaks per session (every kind), item usage counts, swaps to new items. |
 | Metrics | Line chart per metric with a 7-day moving average for numbers; scale metrics as dots over time. |
 | Block comparison | Two or more blocks side by side (same kind, ideally same purpose tag): adherence, swaps, metric change across each block. |
 
@@ -420,6 +421,9 @@ Build in this order. Each milestone ends with passing tests, a commit, and an en
 16. The export ZIP opens in Excel with correct dates.
 17. Removed with Replan.
 18. The app is unreachable from outside the tailnet (verified from a non-Tailscale network).
+19. A cycle slot with dose "250 mg" and a change to "500 mg" from week 2 shows 250 mg on days 1–7 and 500 mg from day 8; the export holds both.
+20. Supplements and cycle blocks share one library list, can be active alongside skincare, and refuse items of the other library kind.
+21. **Mark all done** logs every open slot of a session as done and leaves logged slots alone.
 
 ## 13. Out of scope for phase 1
 

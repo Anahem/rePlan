@@ -301,7 +301,8 @@ export const analysisResponseSchema = z.object({
       open: z.number(),
     }),
   }),
-  skincare: z.object({
+  /** Streaks and item use over every kind (was skincare only). */
+  routines: z.object({
     streaks: z.array(
       z.object({
         blockId: z.string(),

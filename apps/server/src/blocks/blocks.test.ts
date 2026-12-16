@@ -449,3 +449,92 @@ describe('library CSV import', () => {
     });
   });
 });
+
+describe('supplements and cycle blocks with doses (DECISIONS.md #98)', () => {
+  const cycleDef = (compound: string, extra: Record<string, unknown> = {}) => ({
+    schema_version: 1,
+    kind: 'cycle',
+    name: 'Cycle A',
+    duration: { weeks: 8 },
+    schedule: {
+      pattern: 'daily',
+      sessions: [
+        {
+          key: 'am',
+          name: 'AM',
+          slots: [
+            {
+              key: 'c',
+              label: 'Compound',
+              tags: ['compound'],
+              default: compound,
+              dose: '250 mg',
+              dose_steps: [{ from_week: 2, dose: '500 mg' }],
+              ...extra,
+            },
+          ],
+        },
+      ],
+    },
+  });
+
+  it('shares one library list between supplements and cycle, refuses other kinds', async () => {
+    const compound = await item('supplement', 'Compound A', ['compound']);
+    const cycle = await t.call('POST', '/api/blocks', { definition: cycleDef(compound) });
+    expect(cycle.statusCode, cycle.body).toBe(201);
+    const supps = await t.call('POST', '/api/blocks', {
+      definition: { ...cycleDef(compound), kind: 'supplements', name: 'Daily stack' },
+    });
+    expect(supps.statusCode, supps.body).toBe(201);
+    // A skincare product can't go in a cycle slot, nor a supplement in skincare.
+    const wrong = await t.call('POST', '/api/blocks', { definition: cycleDef(ids.cleanser!) });
+    expect(wrong.statusCode).toBe(400);
+    expect(wrong.json().issues[0].message).toBe('"Gel Cleanser" is not a supplement');
+    // Items of different kinds never merge.
+    const merge = await t.call('POST', '/api/library/merge', {
+      sourceId: compound,
+      targetId: ids.cleanser,
+    });
+    expect(merge.statusCode).toBe(409);
+  });
+
+  it('one active block per kind: a cycle and a supplements block run side by side', async () => {
+    const compound = await item('supplement', 'Compound A', ['compound']);
+    const skin = await draft();
+    await t.call('POST', `/api/blocks/${skin.id}/activate`, {});
+    for (const kind of ['cycle', 'supplements']) {
+      const b = await t.call('POST', '/api/blocks', {
+        definition: { ...cycleDef(compound), kind },
+      });
+      expect((await t.call('POST', `/api/blocks/${b.json().id}/activate`, {})).statusCode).toBe(
+        200,
+      );
+    }
+  });
+
+  it('puts the dose for each date in the day plan, stepping by week', async () => {
+    const compound = await item('supplement', 'Compound A', ['compound']);
+    const b = await t.call('POST', '/api/blocks', { definition: cycleDef(compound) });
+    await t.call('POST', `/api/blocks/${b.json().id}/activate`, { start_date: '2026-11-16' });
+    const dose = async (date?: string) => {
+      const res = await t.call('GET', `/api/today${date ? `?date=${date}` : ''}`);
+      const kb = res.json().kinds.find((k: { kind: string }) => k.kind === 'cycle') as {
+        plan: { sessions: { slots: { dose: string | null }[] }[] };
+      };
+      return kb.plan.sessions[0]!.slots[0]!.dose;
+    };
+    expect(await dose('2026-11-22')).toBe('250 mg'); // day 7, week 1
+    expect(await dose()).toBe('500 mg'); // today, 2026-11-23: day 8, week 2
+  });
+
+  it('exports and re-imports doses unchanged', async () => {
+    const compound = await item('supplement', 'Compound A', ['compound']);
+    const b = await t.call('POST', '/api/blocks', { definition: cycleDef(compound) });
+    const exported = (await t.call('GET', `/api/blocks/${b.json().id}/export`)).json();
+    expect(exported.schedule.sessions[0].slots[0]).toMatchObject({
+      default: 'Compound A',
+      dose: '250 mg',
+      dose_steps: [{ from_week: 2, dose: '500 mg' }],
+    });
+  });
+});

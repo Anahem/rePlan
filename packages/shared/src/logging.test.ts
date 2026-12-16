@@ -45,7 +45,14 @@ describe('day plans', () => {
         key: 'legs',
         name: 'Legs',
         slots: [
-          { key: 'quads', label: 'Quads', tags: ['quads'], item_id: 'ITEM1', guidance: null },
+          {
+            key: 'quads',
+            label: 'Quads',
+            tags: ['quads'],
+            item_id: 'ITEM1',
+            guidance: null,
+            dose: null,
+          },
         ],
       },
     ]);

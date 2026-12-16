@@ -3,11 +3,14 @@ import type { LibraryKind } from './library.js';
 import { normalizeTag } from './library.js';
 
 /** Block kinds and the library kind their slots use (SPEC §3, §4). */
-export const BLOCK_KINDS = ['skincare'] as const;
+export const BLOCK_KINDS = ['skincare', 'supplements', 'cycle'] as const;
 export type BlockKind = (typeof BLOCK_KINDS)[number];
 
+/** Supplements and cycle blocks share one library list (DECISIONS.md #98). */
 export const ITEM_KIND_FOR_BLOCK: Record<BlockKind, LibraryKind> = {
   skincare: 'product',
+  supplements: 'supplement',
+  cycle: 'supplement',
 };
 
 export const BLOCK_STATUSES = ['draft', 'active', 'archived'] as const;
@@ -27,7 +30,8 @@ export const BLOCK_SCHEMA_VERSION = 1;
 /**
  * Keys that mean dosage. SPEC §1 and §4: blocks hold the activity, never weights,
  * reps, sets, amounts or macros. Checked anywhere in the JSON, before the schema,
- * so the error names the field rather than just "unknown key".
+ * so the error names the field rather than just "unknown key". The one exception
+ * is a slot's plain-text `dose` (and `dose_steps`), DECISIONS.md #98.
  */
 export const DOSAGE_KEYS = [
   'weight',
@@ -50,7 +54,6 @@ export const DOSAGE_KEYS = [
   'grams',
   'g',
   'ml',
-  'dose',
   'dosage',
   'serving',
   'servings',
@@ -76,6 +79,16 @@ const tag = z
   .refine((t) => t !== '', 'Empty tag');
 const isoDate = z.iso.date();
 
+/** A slot's dose: free text such as "2 capsules" or "250 mg" (DECISIONS.md #98). */
+const doseText = z.string().trim().min(1, 'Dose is empty').max(120);
+
+/** A planned dose change inside a block: from week `from_week` (week 1 = the start date). */
+export const doseStepSchema = z.strictObject({
+  from_week: z.number().int().min(2).max(104),
+  dose: doseText,
+});
+export type DoseStep = z.infer<typeof doseStepSchema>;
+
 export const slotSchema = z
   .strictObject({
     key,
@@ -84,10 +97,33 @@ export const slotSchema = z
     /** Item name (import/export) or library item ID (stored). */
     default: z.string().trim().min(1).max(120).optional(),
     guidance: z.string().trim().min(1).max(500).optional(),
+    /** Dose from the start (week 1). */
+    dose: doseText.optional(),
+    /** Later doses, in week order. */
+    dose_steps: z.array(doseStepSchema).min(1).max(20).optional(),
   })
   .refine((s) => s.default !== undefined || s.guidance !== undefined, {
     message: 'A slot needs a default item, guidance, or both',
     path: ['default'],
+  })
+  .superRefine((s, ctx) => {
+    if (!s.dose_steps) return;
+    if (s.dose === undefined) {
+      ctx.addIssue({
+        code: 'custom',
+        message: 'Give the starting dose before dose changes',
+        path: ['dose'],
+      });
+    }
+    s.dose_steps.forEach((step, i) => {
+      if (i > 0 && step.from_week <= s.dose_steps![i - 1]!.from_week) {
+        ctx.addIssue({
+          code: 'custom',
+          message: 'Dose changes must be in week order, one per week',
+          path: ['dose_steps', i, 'from_week'],
+        });
+      }
+    });
   });
 export type Slot = z.infer<typeof slotSchema>;
 
@@ -308,6 +344,26 @@ export function defaultValues(def: Pick<BlockDefinition, 'schedule'>): string[] 
         .filter((d): d is string => d !== undefined),
     ),
   ];
+}
+
+/**
+ * The dose in force on `date` for a block that started on `startDate`: the last step
+ * whose week has begun, else the starting dose. Null when the slot has no dose.
+ */
+export function doseFor(
+  slot: Pick<Slot, 'dose' | 'dose_steps'>,
+  date: string,
+  startDate: string | null,
+): string | null {
+  if (slot.dose === undefined) return null;
+  if (!slot.dose_steps || !startDate || date < startDate) return slot.dose;
+  const days = Math.round(
+    (Date.parse(`${date}T00:00:00Z`) - Date.parse(`${startDate}T00:00:00Z`)) / 86_400_000,
+  );
+  const week = Math.floor(days / 7) + 1;
+  let dose = slot.dose;
+  for (const step of slot.dose_steps) if (step.from_week <= week) dose = step.dose;
+  return dose;
 }
 
 /** Lowercase-and-hyphen key from a name, e.g. "Upper A" → "upper-a". */

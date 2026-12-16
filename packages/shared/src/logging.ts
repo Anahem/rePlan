@@ -3,6 +3,7 @@ import {
   BLOCK_KINDS,
   WEEKDAYS,
   addDays,
+  doseFor,
   type BlockDefinition,
   type BlockSession,
   type Weekday,
@@ -53,6 +54,8 @@ export const planSlotSchema = z.object({
   /** Library item ID, or null for guidance-only slots. */
   item_id: z.string().nullable(),
   guidance: z.string().nullable(),
+  /** The dose on this date (DECISIONS.md #98); plans written before it have none. */
+  dose: z.string().nullable().default(null),
 });
 export const planSessionSchema = z.object({
   key: z.string(),
@@ -73,8 +76,15 @@ export function weekdayOf(date: string): Weekday {
   return WEEKDAYS[(day + 6) % 7]!;
 }
 
-/** The plan for one date from a stored definition (defaults are item IDs). */
-export function planForDate(def: Pick<BlockDefinition, 'schedule'>, date: string): DayPlan {
+/**
+ * The plan for one date from a stored definition (defaults are item IDs). The block's
+ * start date places the date in a week for dose changes.
+ */
+export function planForDate(
+  def: Pick<BlockDefinition, 'schedule'>,
+  date: string,
+  startDate: string | null = null,
+): DayPlan {
   const sessions: BlockSession[] =
     def.schedule.pattern === 'daily' ? def.schedule.sessions : def.schedule.days[weekdayOf(date)];
   return {
@@ -88,6 +98,7 @@ export function planForDate(def: Pick<BlockDefinition, 'schedule'>, date: string
         tags: [...slot.tags],
         item_id: slot.default ?? null,
         guidance: slot.guidance ?? null,
+        dose: doseFor(slot, date, startDate),
       })),
     })),
   };
@@ -289,10 +300,6 @@ export const todayResponseSchema = z.object({
   date: z.string(),
   today: z.string(),
   kinds: z.array(todayBlockSchema),
-  /** Active blocks ending within `block_end_reminder_days` (SPEC §5.2). */
-  endingSoon: z.array(
-    z.object({ blockId: z.string(), name: z.string(), endDate: z.string(), daysLeft: z.number() }),
-  ),
   /** Unanswered default-change prompts (SPEC §5.9). */
   prompts: z.array(swapPromptSchema).default([]),
 });

@@ -25,9 +25,9 @@ test('analysis: views and filters', async ({ page }) => {
 
   await page
     .getByRole('navigation', { name: 'Views' })
-    .getByRole('button', { name: 'Skincare' })
+    .getByRole('button', { name: 'Streaks & use' })
     .click();
-  await expect(page.getByRole('table', { name: 'Product use' })).toContainText(/M5/);
+  await expect(page.getByRole('table', { name: 'Item use' })).toContainText(/M5/);
 
   // A purpose tag nobody uses leaves nothing to show.
   await page

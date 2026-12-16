@@ -29,6 +29,12 @@ function SessionView({
                   ({item.note})
                 </span>
               ) : null}
+              {slot.dose ? (
+                <span className="block text-slate-700 dark:text-slate-200">
+                  {slot.dose}
+                  {slot.dose_steps?.map((st) => `; from week ${st.from_week}: ${st.dose}`).join('')}
+                </span>
+              ) : null}
               {slot.guidance ? (
                 <span className="block text-slate-600 italic dark:text-slate-300">
                   {slot.guidance}

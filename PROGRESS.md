@@ -2,17 +2,18 @@
 
 ## Current status
 
-- Milestone: M10 – Tracker overhaul (PR 1 of 2 in review: remove Replan, workout, diet and
-  reminders)
-- Last updated: 2026-12-16 04:20 IST
-- Done this session: Puneet approved the overhaul (2026-12-15). Replan, workout, diet,
-  reminders and push notifications are removed from code, tests and docs, with migrations
-  that delete their data (DECISIONS.md #94–#96). The app keeps its name (#97). Not deployed.
-- Next step: Puneet copies the database, then merges and deploys PR 1; after the deploy,
+- Milestone: M10 – Tracker overhaul (PR 1 merged 2026-12-16 15:48 IST; PR 2 in review:
+  supplements and cycle blocks, doses)
+- Last updated: 2026-12-16 16:30 IST
+- Done this session: supplements and cycle block kinds sharing one `supplement` library list,
+  plain-text `dose` and planned `dose_steps` on slots, dose on Today and in block detail,
+  **Mark all done** per session, "ending soon" banner removed, analysis view generalised
+  (DECISIONS.md #98).
+- Next step: Puneet deploys PR 1 (copy of the database optional; `deploy.sh` snapshots it),
+  then merges and deploys PR 2. After the PR 1 deploy:
   `docker compose exec app node dist/cli/prune-photos.js --dry-run`, then without
-  `--dry-run`. Then PR 2 (supplements and cycle blocks, dose field, dated dose changes).
-- Blockers: none; backups are still not set up, so copy the database by hand before this
-  deploy (it deletes data).
+  `--dry-run`.
+- Blockers: none; backups are still not set up.
 
 ## Questions for Puneet
 
@@ -44,26 +45,29 @@
 
 ## Acceptance tests
 
-| #   | Test                                                                                   | Status  |
-| --- | -------------------------------------------------------------------------------------- | ------- |
-| 1   | Import rejects dosage fields with field path                                           | passing |
-| 2   | Import name matching suggests, saves alias, re-import matches                          | passing |
-| 3   | Second active block of a kind refused unless archived or queued                        | passing |
-| 4   | Log at 01:30 with day_end_hour 3 belongs to previous date                              | passing |
-| 5   | Unlogged slot becomes missed; inside pause becomes paused, excluded from adherence     | passing |
-| 6   | Removed with workouts (prefill), DECISIONS.md #95                                      | removed |
-| 7   | Removed with workouts (sets, volume, PRs), DECISIONS.md #95                            | removed |
-| 8   | Three total swaps (total mode) trigger prompt; Yes creates revision effective tomorrow | passing |
-| 9   | Three consecutive skincare swaps trigger prompt; original resets count                 | passing |
-| 10  | Removed with Replan, DECISIONS.md #94                                                  | removed |
-| 11  | Removed with Replan, DECISIONS.md #94                                                  | removed |
-| 12  | Removed with Replan, DECISIONS.md #94                                                  | removed |
-| 13  | Uploaded photo stripped of metadata; coordinates rounded to 2 dp                       | passing |
-| 14  | Journal post on archived block accepted inside range, refused outside                  | passing |
-| 15  | Offline logging syncs once online with no duplicates                                   | passing |
-| 16  | Export ZIP opens in Excel, correct dates (sets.csv removed)                            | passing |
-| 17  | Removed with Replan, DECISIONS.md #94                                                  | removed |
-| 18  | App unreachable from outside the tailnet                                               | passing |
+| #   | Test                                                                                     | Status  |
+| --- | ---------------------------------------------------------------------------------------- | ------- |
+| 1   | Import rejects dosage fields with field path                                             | passing |
+| 2   | Import name matching suggests, saves alias, re-import matches                            | passing |
+| 3   | Second active block of a kind refused unless archived or queued                          | passing |
+| 4   | Log at 01:30 with day_end_hour 3 belongs to previous date                                | passing |
+| 5   | Unlogged slot becomes missed; inside pause becomes paused, excluded from adherence       | passing |
+| 6   | Removed with workouts (prefill), DECISIONS.md #95                                        | removed |
+| 7   | Removed with workouts (sets, volume, PRs), DECISIONS.md #95                              | removed |
+| 8   | Three total swaps (total mode) trigger prompt; Yes creates revision effective tomorrow   | passing |
+| 9   | Three consecutive skincare swaps trigger prompt; original resets count                   | passing |
+| 10  | Removed with Replan, DECISIONS.md #94                                                    | removed |
+| 11  | Removed with Replan, DECISIONS.md #94                                                    | removed |
+| 12  | Removed with Replan, DECISIONS.md #94                                                    | removed |
+| 13  | Uploaded photo stripped of metadata; coordinates rounded to 2 dp                         | passing |
+| 14  | Journal post on archived block accepted inside range, refused outside                    | passing |
+| 15  | Offline logging syncs once online with no duplicates                                     | passing |
+| 16  | Export ZIP opens in Excel, correct dates (sets.csv removed)                              | passing |
+| 17  | Removed with Replan, DECISIONS.md #94                                                    | removed |
+| 18  | App unreachable from outside the tailnet                                                 | passing |
+| 19  | Cycle dose 250 mg, 500 mg from week 2: right dose per day; export keeps both             | passing |
+| 20  | Supplements and cycle share one library list, run alongside skincare, refuse other kinds | passing |
+| 21  | Mark all done logs every open slot of a session, leaves logged slots alone               | passing |
 
 ## Known issues
 
@@ -83,6 +87,29 @@
 | 2026-12-14 21:26 IST | `7a9ffaa` | M9: log deploy baa9e7c; deploy.sh `~/.docker` check (PR 16)       | none                | healthy                                        |
 
 ## Change log (newest first)
+
+### 2026-12-16 16:30 IST – M10 Supplements and cycle blocks with doses (overhaul PR 2)
+
+- What:
+  - Block kinds `supplements` and `cycle`; both use the new library kind `supplement` (one
+    shared list); skincare keeps `product`.
+  - Slots take `dose` (free text) and `dose_steps` (planned changes by week); day plans carry
+    the dose for their date; Today and block detail show it; the builder has Dose and Dose
+    changes fields (`parseDoseSteps` in `apps/web/src/lib/builder.ts`).
+  - Today: **Mark all done** per session.
+  - "Ending soon" banner and `block_end_reminder_days` removed; migration
+    `0008_remove_ending_soon` deletes the stored setting.
+  - Analysis: the Skincare view is now **Streaks & use** over every kind.
+  - Swap-prompt settings per kind (new kinds default to 3 in a row).
+  - Docs: SPEC.md (§1, glossary, §3, §4, §5.2, §6, §9, §12 tests 19–21), DECISIONS.md #98,
+    CLAUDE.md, `docs/import/supplements-guide.md` (new), skincare guide and
+    `docs/COMMANDS.md` (kind column).
+- Why: Puneet's approved overhaul (2026-12-15) and his choice to drop the banner (2026-12-16).
+- Tests: shared dose and kind tests, server tests for shared list, kind checks, side-by-side
+  activation, dose per week and export; web test for dose lines; new e2e
+  `m10-supplements.spec.ts`. 214 unit and API tests and 22 e2e tests passing.
+- Spec deviation: none; spec changed with approval (DECISIONS.md #98).
+- Commit: M10 commit on branch `claude/project-thread-rwa6ec`
 
 ### 2026-12-16 04:20 IST – M10 Remove reminders and push; keep the app's name
 

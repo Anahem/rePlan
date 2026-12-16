@@ -17,6 +17,7 @@ export const LIBRARY_KEY = ['library'] as const;
 
 export const KIND_LABELS: Record<LibraryKind, { one: string; many: string }> = {
   product: { one: 'Product', many: 'Products' },
+  supplement: { one: 'Supplement', many: 'Supplements' },
 };
 
 export async function listLibrary(query: LibraryListQuery): Promise<LibraryListResponse> {

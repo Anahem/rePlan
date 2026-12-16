@@ -97,7 +97,11 @@ describe('today and day plans', () => {
   it('shows "no plan" for kinds without an active block', async () => {
     const res = await today();
     expect(res.date).toBe('2026-11-23');
-    expect(res.kinds.map((k) => [k.kind, k.block])).toEqual([['skincare', null]]);
+    expect(res.kinds.map((k) => [k.kind, k.block])).toEqual([
+      ['skincare', null],
+      ['supplements', null],
+      ['cycle', null],
+    ]);
   });
 
   it('keeps day plans from today to 14 days ahead and shows today’s plan with items', async () => {

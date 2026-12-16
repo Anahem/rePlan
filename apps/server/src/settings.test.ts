@@ -41,7 +41,7 @@ describe('settings (SPEC §6)', () => {
     expect(res.statusCode, res.body).toBe(200);
     const s = settingsResponseSchema.parse(res.json()).settings;
     expect(s.day_end_hour).toBe(4);
-    expect(s.block_end_reminder_days).toBe(7);
+    expect(s.photo_max_edge).toBe(DEFAULT_SETTINGS.photo_max_edge);
     expect(getSetting(t.db, 'swap_prompts').skincare).toEqual({ mode: 'total', threshold: 5 });
     const ev = t.db.select().from(events).where(eq(events.type, 'settings.changed')).all();
     expect(ev).toHaveLength(1);
