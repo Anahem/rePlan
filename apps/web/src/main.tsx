@@ -19,6 +19,18 @@ const queryClient: QueryClient = new QueryClient({
   mutationCache: new MutationCache({ onError }),
 });
 
+// After a deploy the new service worker takes over, but this page keeps running the old
+// code, which may not understand the new API. Reload once when the controller changes.
+// No reload on first install (there was no controller yet).
+if ('serviceWorker' in navigator && navigator.serviceWorker.controller) {
+  let reloading = false;
+  navigator.serviceWorker.addEventListener('controllerchange', () => {
+    if (reloading) return;
+    reloading = true;
+    window.location.reload();
+  });
+}
+
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <QueryClientProvider client={queryClient}>
