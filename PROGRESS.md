@@ -2,17 +2,13 @@
 
 ## Current status
 
-- Milestone: M10 – Tracker overhaul (PR 1 merged 2026-12-16 15:48 IST; PR 2 in review:
-  supplements and cycle blocks, doses)
-- Last updated: 2026-12-16 16:30 IST
-- Done this session: supplements and cycle block kinds sharing one `supplement` library list,
-  plain-text `dose` and planned `dose_steps` on slots, dose on Today and in block detail,
-  **Mark all done** per session, "ending soon" banner removed, analysis view generalised
-  (DECISIONS.md #98).
-- Next step: Puneet deploys PR 1 (copy of the database optional; `deploy.sh` snapshots it),
-  then merges and deploys PR 2. After the PR 1 deploy:
-  `docker compose exec app node dist/cli/prune-photos.js --dry-run`, then without
-  `--dry-run`.
+- Milestone: M10 – Tracker overhaul, done and deployed (PRs 19 and 20; `8216e3c`,
+  2026-12-16 17:21 IST)
+- Last updated: 2026-12-16 17:30 IST
+- Done this session: deployed the overhaul. Migrations 0005–0008 ran; health ok; prune-photos
+  dry run found 0 orphaned files, so no real run was needed.
+- Next step: Puneet uses the supplements and cycle blocks for real; real-use checklist
+  (SETUP step 17) still open.
 - Blockers: none; backups are still not set up.
 
 ## Questions for Puneet
@@ -41,7 +37,7 @@
 | M7  | Replan              | removed 2026-12-16 (DECISIONS #94) | 2026-11-24 |
 | M8  | Analysis and export | done                               | 2026-11-24 |
 | M9  | Ops and polish      | deployed; real-use checklist left  |            |
-| M10 | Tracker overhaul    | in progress (PR 1 of 3)            |            |
+| M10 | Tracker overhaul    | done, deployed                     | 2026-12-16 |
 
 ## Acceptance tests
 
@@ -80,13 +76,26 @@
 
 ## Deployments
 
-| Date                 | Commit    | Changes                                                           | Migrations          | Result                                         |
-| -------------------- | --------- | ----------------------------------------------------------------- | ------------------- | ---------------------------------------------- |
-| 2026-11-30 02:35 IST | `fe5fa16` | First deployment (M0–M9)                                          | all, on first start | healthy; health ok over the tailnet HTTPS name |
-| 2026-12-14 21:15 IST | `baa9e7c` | M9: one-command deploy script, backup and sudo steps, PC workflow | none                | healthy                                        |
-| 2026-12-14 21:26 IST | `7a9ffaa` | M9: log deploy baa9e7c; deploy.sh `~/.docker` check (PR 16)       | none                | healthy                                        |
+| Date                 | Commit    | Changes                                                                                                     | Migrations                                                                                   | Result                                          |
+| -------------------- | --------- | ----------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------- | ----------------------------------------------- |
+| 2026-11-30 02:35 IST | `fe5fa16` | First deployment (M0–M9)                                                                                    | all, on first start                                                                          | healthy; health ok over the tailnet HTTPS name  |
+| 2026-12-14 21:15 IST | `baa9e7c` | M9: one-command deploy script, backup and sudo steps, PC workflow                                           | none                                                                                         | healthy                                         |
+| 2026-12-14 21:26 IST | `7a9ffaa` | M9: log deploy baa9e7c; deploy.sh `~/.docker` check (PR 16)                                                 | none                                                                                         | healthy                                         |
+| 2026-12-16 17:21 IST | `8216e3c` | M10: overhaul (PRs 17–20): remove workout, diet, Replan, reminders; supplements and cycle blocks with doses | 0005_remove_replan, 0006_remove_workout_diet, 0007_remove_reminders, 0008_remove_ending_soon | healthy; prune-photos dry run: 0 orphaned files |
 
 ## Change log (newest first)
+
+### 2026-12-16 17:30 IST – M10 Overhaul deployed
+
+- What: logged the `8216e3c` deployment (PRs 19 and 20, plus PRs 17 and 18 not deployed
+  before), run by Puneet on the VPS with `scripts/deploy.sh` at 2026-12-16 11:51 GMT.
+  Migrations 0005–0008 ran on start; health check ok on the new commit. The pre-deploy
+  snapshot counted 890 library items, 3 blocks and 30 slot logs before the deletion
+  migrations. `prune-photos --dry-run` found 0 orphaned files (no photos were stored), so
+  the real run was skipped. Status, milestone M10 and Deployments updated.
+- Why: working rule, every deployment is logged.
+- Tests: none (docs only).
+- Spec deviation: none.
 
 ### 2026-12-16 16:30 IST – M10 Supplements and cycle blocks with doses (overhaul PR 2)
 
