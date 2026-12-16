@@ -8,7 +8,7 @@ describe('settings schema', () => {
 
   it('refuses out-of-range values and unknown keys', () => {
     expect(settingsPatchSchema.safeParse({ day_end_hour: 7 }).success).toBe(false);
-    expect(settingsPatchSchema.safeParse({ block_end_reminder_days: 0 }).success).toBe(false);
+    expect(settingsPatchSchema.safeParse({ block_end_reminder_days: 7 }).success).toBe(false);
     expect(settingsPatchSchema.safeParse({ photo_max_edge: 100 }).success).toBe(false);
     expect(settingsPatchSchema.safeParse({ colour: 'blue' }).success).toBe(false);
     // Reminders were removed (DECISIONS.md #96).

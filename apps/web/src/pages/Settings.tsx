@@ -2,13 +2,11 @@ import { BLOCK_KINDS, SWAP_PROMPT_MODES, type BlockKind, type UserSettings } fro
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState, type ReactNode } from 'react';
 import { Button, Card, ErrorText, inputClass } from '../components/ui';
-import { errorText } from '../lib/blocks';
+import { BLOCK_KIND_LABELS, errorText } from '../lib/blocks';
 import { SETTINGS_KEY, fetchSettings, saveSettings } from '../lib/settings';
 import { useOnline } from '../lib/useOnline';
 
-const KIND_LABEL: Record<BlockKind, string> = {
-  skincare: 'Skincare',
-};
+const KIND_LABEL: Record<BlockKind, string> = BLOCK_KIND_LABELS;
 
 const MODE_LABEL = { total: 'Total swaps', consecutive: 'In a row' } as const;
 
@@ -83,18 +81,6 @@ function SettingsForm({ initial }: { initial: UserSettings }) {
           <span className="mt-1 block text-xs font-normal text-slate-500">
             Logs before this hour count for the day before.
           </span>
-        </label>
-        <label className="block text-sm font-medium">
-          “Ending soon” on Today (days before)
-          <input
-            type="number"
-            inputMode="numeric"
-            min={1}
-            max={60}
-            className={inputClass}
-            value={s.block_end_reminder_days}
-            onChange={(e) => set('block_end_reminder_days', Number(e.target.value))}
-          />
         </label>
       </Section>
 

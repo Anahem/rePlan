@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
+  ITEM_KIND_FOR_BLOCK,
+  doseFor,
   addDays,
   defaultValues,
   eachSlot,
@@ -239,5 +241,74 @@ describe('library CSV', async () => {
     });
     expect(r.notes).toBeUndefined();
     expect(libraryCsvRowSchema.safeParse({ name: 'x', kind: 'food' }).success).toBe(false);
+  });
+});
+
+describe('supplements, cycle and doses (DECISIONS.md #98)', () => {
+  const cycle = (slot: Record<string, unknown>) => ({
+    schema_version: 1,
+    kind: 'cycle',
+    name: 'Cycle 1',
+    duration: { weeks: 12 },
+    schedule: {
+      pattern: 'daily',
+      sessions: [{ key: 'am', name: 'AM', slots: [{ key: 'a', label: 'A', tags: [], ...slot }] }],
+    },
+  });
+
+  it('accepts a plain-text dose and dose changes in week order', () => {
+    const ok = validateDefinition(
+      cycle({
+        default: 'Compound A',
+        dose: '250 mg',
+        dose_steps: [
+          { from_week: 5, dose: '500 mg' },
+          { from_week: 9, dose: '250 mg' },
+        ],
+      }),
+    );
+    expect(ok.ok).toBe(true);
+    expect(ITEM_KIND_FOR_BLOCK.cycle).toBe('supplement');
+    expect(ITEM_KIND_FOR_BLOCK.supplements).toBe('supplement');
+  });
+
+  it('refuses steps without a starting dose, out of order, or "dosage"', () => {
+    const noStart = validateDefinition(
+      cycle({ default: 'X', dose_steps: [{ from_week: 3, dose: '1' }] }),
+    );
+    expect(noStart.ok || noStart.issues.map((i) => i.path)).toContain(
+      'schedule.sessions.0.slots.0.dose',
+    );
+    const order = validateDefinition(
+      cycle({
+        default: 'X',
+        dose: '1',
+        dose_steps: [
+          { from_week: 5, dose: '2' },
+          { from_week: 5, dose: '3' },
+        ],
+      }),
+    );
+    expect(order.ok || order.issues.map((i) => i.path)).toContain(
+      'schedule.sessions.0.slots.0.dose_steps.1.from_week',
+    );
+    const legacy = validateDefinition(cycle({ default: 'X', dosage: '1' }));
+    expect(legacy.ok).toBe(false);
+  });
+
+  it('gives the dose in force by week of the block', () => {
+    const slot = {
+      dose: '250 mg',
+      dose_steps: [
+        { from_week: 3, dose: '500 mg' },
+        { from_week: 5, dose: '125 mg' },
+      ],
+    };
+    expect(doseFor(slot, '2026-12-01', '2026-12-01')).toBe('250 mg'); // day 1
+    expect(doseFor(slot, '2026-12-14', '2026-12-01')).toBe('250 mg'); // day 14, week 2
+    expect(doseFor(slot, '2026-12-15', '2026-12-01')).toBe('500 mg'); // day 15, week 3
+    expect(doseFor(slot, '2026-12-29', '2026-12-01')).toBe('125 mg'); // week 5
+    expect(doseFor(slot, '2026-12-29', null)).toBe('250 mg');
+    expect(doseFor({}, '2026-12-29', '2026-12-01')).toBeNull();
   });
 });

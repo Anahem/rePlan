@@ -27,7 +27,6 @@ function stubServer(state: AuthState) {
       return Response.json({
         date: '2026-11-23',
         today: '2026-11-23',
-        endingSoon: [],
         kinds: BLOCK_KINDS.map((kind) => ({
           kind,
           block: null,

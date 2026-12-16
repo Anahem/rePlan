@@ -101,3 +101,18 @@ export function suggestTags(
     });
   return { shown: all.slice(0, limit), total: all.length };
 }
+
+/**
+ * "5: 500 mg" lines → dose steps. A line that doesn't start with a week number gets
+ * week 0, which the schema refuses with the line's path.
+ */
+export function parseDoseSteps(text: string): { from_week: number; dose: string }[] {
+  return text
+    .split('\n')
+    .map((l) => l.trim())
+    .filter(Boolean)
+    .map((line) => {
+      const m = /^(?:week\s*)?(\d+)\s*[:=-]\s*(.+)$/i.exec(line);
+      return m ? { from_week: Number(m[1]), dose: m[2]!.trim() } : { from_week: 0, dose: line };
+    });
+}

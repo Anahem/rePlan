@@ -962,3 +962,37 @@ Amends #48 now that M5 is built.
 - Puneet (2026-12-16): don't rename the app, the GitHub repository (`Anahem/rePlan`) or the
   server folder (`/srv/tracker`). This replaces the planned rename to "tracker" (and the third
   overhaul PR): `APP_NAME`, package names (`@replan/*`), cookies, storage keys and docs stay.
+
+### 98. Supplements and cycle blocks, plain-text doses, no "ending soon" banner — 2026-12-16 IST
+
+- Approved by Puneet on 2026-12-15: two new block kinds, `supplements` and `cycle`, sharing
+  **one library list**: both use the new library kind `supplement` (same fields as products:
+  brand, notes). Skincare keeps `product`. One active block per kind still holds, so a
+  skincare, a supplements and a cycle block can run at the same time.
+- **Dose** (reverses SPEC principle 1 for this one field): any slot, of any kind, may have
+  `dose`, free text up to 120 characters ("2 capsules", "250 mg", "0.5 ml"). The planned
+  dose is copied into each day plan (`plan.sessions[].slots[].dose`), so past days keep the
+  dose they had. The dosage-key check still refuses `dosage`, `amount`, `ml`, `mg`-style keys
+  and so on; only `dose` and `dose_steps` are allowed.
+- **Doses that change during a cycle**, Puneet: "Those can change during a cycle". Two ways:
+  - planned changes go in the slot as `dose_steps`: `[{ from_week, dose }]`, weeks counted
+    from the block's start date (week 1 = days 1–7), strictly increasing, starting dose
+    required. In the builder they are lines like `5: 500 mg`. Pauses don't shift the weeks.
+  - an unplanned change is an ordinary edit, which is a new revision effective today (SPEC
+    §5.2). Past day plans keep the old dose.
+    The scoping doc had proposed revisions with a future effective date instead. Steps were
+    chosen because a later edit can't silently drop a scheduled change (two overlapping dated
+    revisions would each hold a full copy of the block), and the steps travel with export and
+    import.
+- **Mark all done** on each Today session logs every open slot (no log, or a missed/paused
+  gap) as `done` with its planned item, one outbox entry each; logged slots are left alone.
+- Swap-prompt settings are per kind with defaults (consecutive, 3) for the new kinds; a stored
+  setting that has only `skincare` keeps it and fills the rest.
+- The Skincare analysis view now covers every kind and is called **Streaks & use** (response
+  key `routines`, item instead of product).
+- The "ending soon" banner on Today and its setting `block_end_reminder_days` are removed
+  (Puneet, 2026-12-16, on top of #96). Migration `0008_remove_ending_soon` deletes the stored
+  setting. `todayResponse.endingSoon` is gone.
+- Extra-session name suggestions: supplements "Extra dose", "Electrolytes"; cycle "Extra dose".
+- Supplement import guide: `docs/import/supplements-guide.md` (library CSV with kind
+  `supplement`, and a block JSON example with doses).

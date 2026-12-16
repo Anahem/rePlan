@@ -1,6 +1,7 @@
 import { WEEKDAYS, type Weekday } from '@replan/shared';
 import { describe, expect, it } from 'vitest';
 import {
+  parseDoseSteps,
   copyDayToDays,
   copySessionToDays,
   daysWithSessions,
@@ -120,5 +121,15 @@ describe('suggestTags', () => {
     const { shown, total } = suggestTags(known, [], '', 2);
     expect(shown).toHaveLength(2);
     expect(total).toBe(5);
+  });
+});
+
+describe('parseDoseSteps (DECISIONS.md #98)', () => {
+  it('reads "week: dose" lines and marks lines without a week', () => {
+    expect(parseDoseSteps('5: 500 mg\nweek 9 = 250 mg\n\n')).toEqual([
+      { from_week: 5, dose: '500 mg' },
+      { from_week: 9, dose: '250 mg' },
+    ]);
+    expect(parseDoseSteps('more later')).toEqual([{ from_week: 0, dose: 'more later' }]);
   });
 });

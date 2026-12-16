@@ -22,6 +22,8 @@ export const BLOCKS_KEY = ['blocks'] as const;
 
 export const BLOCK_KIND_LABELS: Record<BlockKind, string> = {
   skincare: 'Skincare',
+  supplements: 'Supplements',
+  cycle: 'Cycle',
 };
 
 export const REASON_LABELS: Record<string, string> = {

@@ -102,6 +102,8 @@ export type SwapPromptSettings = Record<BlockKind, { mode: SwapPromptMode; thres
 
 export const DEFAULT_SWAP_PROMPTS: SwapPromptSettings = {
   skincare: { mode: 'consecutive', threshold: 3 },
+  supplements: { mode: 'consecutive', threshold: 3 },
+  cycle: { mode: 'consecutive', threshold: 3 },
 };
 
 type PromptLog = Pick<SlotLog, 'status' | 'plannedItemId' | 'actualItemId' | 'date' | 'loggedAt'>;

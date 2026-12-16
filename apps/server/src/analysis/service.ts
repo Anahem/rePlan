@@ -147,9 +147,7 @@ export function analysis(db: Conn, rawQuery: unknown, ctx: ActionContext): Analy
       (b.endDate === null || b.endDate >= from),
   );
   const ids = chosen.map((b) => b.id);
-  const kindOf = new Map(chosen.map((b) => [b.id, b.kind]));
   const logs = logsOf(db, ids, from, to);
-  const ofKind = (k: string) => logs.filter((l) => kindOf.get(l.blockId) === k);
   const items = itemMap(db);
   const lab = labels(db, ids);
   const pauseMap = pausesOf(db, ids);
@@ -179,9 +177,9 @@ export function analysis(db: Conn, rawQuery: unknown, ctx: ActionContext): Analy
     else if (p.respondedAt && inRange(p.respondedAt)) prompts[p.response]++;
   }
 
-  // Skincare
-  const skin = ofKind('skincare');
-  const skinIds = all.filter((b) => b.kind === 'skincare').map((b) => b.id);
+  // Streaks and item use, every kind (skincare, supplements, cycle; DECISIONS.md #98)
+  const skin = logs;
+  const skinIds = all.map((b) => b.id);
   const usedBefore = new Set(
     skinIds.length
       ? db
@@ -251,7 +249,7 @@ export function analysis(db: Conn, rawQuery: unknown, ctx: ActionContext): Analy
       rates: sw.rates,
       prompts,
     },
-    skincare: {
+    routines: {
       streaks: streaks(skin, pauseMap).map((s) => ({
         ...s,
         sessionName: lab.sessions.get(`${s.blockId}|${s.sessionKey}`) ?? s.sessionKey,

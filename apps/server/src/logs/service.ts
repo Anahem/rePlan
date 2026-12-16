@@ -3,7 +3,6 @@ import {
   EXTRA_SESSION_KEY,
   ITEM_KIND_FOR_BLOCK,
   currentLogs,
-  daysBetween,
   logPayloadSchema,
   rankAlternatives,
   resolveMerged,
@@ -27,7 +26,6 @@ import { blocks, libraryItems, slotLogs } from '../db/schema.js';
 import { ApiError } from '../errors.js';
 import { writeEvent } from '../events.js';
 import type { ActionContext } from '../library/service.js';
-import { getSetting } from '../settings.js';
 import { checkSwapPrompt, closeDays, pendingPrompts } from '../timerules/service.js';
 import { currentPause, blockPauseRows } from '../blocks/service.js';
 import { blockCovers, ensurePlans, planFor } from './plans.js';
@@ -115,8 +113,6 @@ export function todayView(db: Conn, date: string | undefined, ctx: ActionContext
   const today = todayFor(db, ctx);
   const day = date ?? today;
   if (day > today) throw new ApiError(400, 'future_date');
-  const reminderDays = getSetting(db, 'block_end_reminder_days');
-  const endingSoon: TodayResponse['endingSoon'] = [];
 
   const kinds: TodayBlock[] = BLOCK_KINDS.map((kind) => {
     const block = blockForDate(db, kind, day, today);
@@ -129,20 +125,7 @@ export function todayView(db: Conn, date: string | undefined, ctx: ActionContext
       items: {},
     };
     if (!block) return empty;
-    if (block.status === 'active') {
-      ensurePlans(db, block, today, ctx);
-      if (block.endDate && block.endDate >= today) {
-        const daysLeft = daysBetween(today, block.endDate);
-        if (daysLeft <= reminderDays) {
-          endingSoon.push({
-            blockId: block.id,
-            name: block.name,
-            endDate: block.endDate,
-            daysLeft,
-          });
-        }
-      }
-    }
+    if (block.status === 'active') ensurePlans(db, block, today, ctx);
     const plan = planFor(db, block, day, ctx);
     const logs = blockLogs(db, block.id, day);
     const planned = (plan?.sessions ?? []).flatMap((s) =>
@@ -172,7 +155,7 @@ export function todayView(db: Conn, date: string | undefined, ctx: ActionContext
       items,
     };
   });
-  return { date: day, today, kinds, endingSoon, prompts: pendingPrompts(db) };
+  return { date: day, today, kinds, prompts: pendingPrompts(db) };
 }
 
 // ---------------------------------------------------------------------------

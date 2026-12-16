@@ -35,6 +35,7 @@ import {
   daysWithSessions,
   duplicateSession,
   suggestTags,
+  parseDoseSteps,
 } from '../../lib/builder';
 import { LIBRARY_KEY, libraryTags, listLibrary } from '../../lib/library';
 import { SETTINGS_KEY, fetchSettings, purposeTags } from '../../lib/settings';
@@ -49,6 +50,10 @@ interface SlotForm {
   /** Library item ID or ''. */
   default: string;
   guidance: string;
+  /** Starting dose, free text (DECISIONS.md #98). */
+  dose: string;
+  /** Later doses, one per line: "5: 500 mg" = from week 5. */
+  doseSteps: string;
 }
 interface SessionForm {
   uid: string;
@@ -80,6 +85,8 @@ const emptySlot = (): SlotForm => ({
   tags: [],
   default: '',
   guidance: '',
+  dose: '',
+  doseSteps: '',
 });
 const emptySession = (): SessionForm => ({ uid: uid(), key: '', name: '', slots: [emptySlot()] });
 const emptyDays = (): Record<Weekday, SessionForm[]> =>
@@ -111,6 +118,8 @@ const sessionForm = (s: BlockSession): SessionForm => ({
     tags: [...slot.tags],
     default: slot.default ?? '',
     guidance: slot.guidance ?? '',
+    dose: slot.dose ?? '',
+    doseSteps: (slot.dose_steps ?? []).map((st) => `${st.from_week}: ${st.dose}`).join('\n'),
   })),
 });
 
@@ -154,6 +163,8 @@ export function definitionFromForm(f: BuilderForm): Record<string, unknown> {
             tags: slot.tags,
             ...(slot.default ? { default: slot.default } : {}),
             ...(slot.guidance.trim() ? { guidance: slot.guidance } : {}),
+            ...(slot.dose.trim() ? { dose: slot.dose } : {}),
+            ...(slot.doseSteps.trim() ? { dose_steps: parseDoseSteps(slot.doseSteps) } : {}),
           };
         }),
       };
@@ -698,6 +709,33 @@ function SessionsEditor({
                         onChange={(e) => setSlot(j, { ...slot, guidance: e.target.value })}
                       />
                     </label>
+                    <label className="block text-sm font-medium">
+                      Dose
+                      <input
+                        aria-label={`${label} dose`}
+                        className={inputClass}
+                        value={slot.dose}
+                        placeholder="Optional, e.g. 2 capsules or 250 mg"
+                        onChange={(e) => setSlot(j, { ...slot, dose: e.target.value })}
+                      />
+                    </label>
+                    {(slot.dose.trim() || slot.doseSteps.trim()) && (
+                      <label className="block text-sm font-medium">
+                        Dose changes
+                        <textarea
+                          aria-label={`${label} dose changes`}
+                          rows={2}
+                          className={`${inputClass} py-2`}
+                          value={slot.doseSteps}
+                          placeholder={'Optional, one per line: week: dose\n5: 500 mg'}
+                          onChange={(e) => setSlot(j, { ...slot, doseSteps: e.target.value })}
+                        />
+                        <span className="mt-1 block text-xs font-normal text-slate-500">
+                          Week 1 starts on the block’s start date. For a change from today instead,
+                          edit the dose above and save.
+                        </span>
+                      </label>
+                    )}
                   </li>
                 );
               })}

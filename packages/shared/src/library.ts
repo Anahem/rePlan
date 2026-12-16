@@ -1,7 +1,7 @@
 import { z } from 'zod';
 
 /** Library item kinds (SPEC §3). */
-export const LIBRARY_KINDS = ['product'] as const;
+export const LIBRARY_KINDS = ['product', 'supplement'] as const;
 export type LibraryKind = (typeof LIBRARY_KINDS)[number];
 
 export const LIBRARY_SOURCES = ['user', 'import'] as const;
@@ -63,8 +63,10 @@ export const productDataSchema = z.object({
 });
 export type ProductData = z.infer<typeof productDataSchema>;
 
+/** Supplements (and cycle compounds) keep the same fields as products. */
 export const LIBRARY_DATA_SCHEMAS = {
   product: productDataSchema,
+  supplement: productDataSchema,
 } as const;
 
 export type LibraryData = ProductData;

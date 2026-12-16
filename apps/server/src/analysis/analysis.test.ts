@@ -85,11 +85,11 @@ describe('analysis (SPEC §9)', () => {
       expect.objectContaining({ week: '2026-11-23', planned: 3, done: 2, missed: 1 }),
     ]);
     expect(a.swaps.pairs[0]).toMatchObject({ slotLabel: 'Cleanse', count: 1 });
-    expect(a.skincare.usage).toEqual([
+    expect(a.routines.usage).toEqual([
       { itemId: ids.gel, count: 1 },
       { itemId: ids.balm, count: 1 },
     ]);
-    expect(a.skincare.streaks[0]).toMatchObject({ sessionName: 'PM', current: 0, best: 2 });
+    expect(a.routines.streaks[0]).toMatchObject({ sessionName: 'PM', current: 0, best: 2 });
     expect(a.items[ids.balm]!.name).toBe('Balm Cleanser');
     expect(a.purposeTags).toEqual(['barrier repair']);
   });

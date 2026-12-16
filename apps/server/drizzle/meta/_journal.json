@@ -57,6 +57,13 @@
       "when": 1797373559212,
       "tag": "0007_remove_reminders",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "6",
+      "when": 1797416500485,
+      "tag": "0008_remove_ending_soon",
+      "breakpoints": true
     }
   ]
 }

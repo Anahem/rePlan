@@ -1,6 +1,7 @@
 # CLAUDE.md – repo guide
 
-Personal tracker PWA (skincare, metrics; supplements and cycle next). Single user. Workout,
+Personal tracker PWA: skincare, supplements and cycle checklists (with doses), and metrics.
+Single user. Workout,
 diet, Replan and reminders/push were removed on 2026-12-16 with their data (DECISIONS.md
 #94–#96). The app keeps the name rePlan (DECISIONS.md #97). **`SPEC.md` is the source
 of truth.** Never change a spec decision without Puneet's approval.
@@ -27,7 +28,7 @@ of truth.** Never change a spec decision without Puneet's approval.
 | `apps/server`      | Fastify API; serves the built PWA; SQLite via Drizzle               |
 | `packages/shared`  | zod schemas, types and pure logic (scheduling, matching …)          |
 | `scripts`          | deploy, backup, restore and monitor scripts                         |
-| `docs/import`      | Guides for preparing import files (skincare product library CSV)    |
+| `docs/import`      | Guides for import files (skincare products, supplements and cycles) |
 | `docs/COMMANDS.md` | Puneet's copy-paste command cheat sheet (PC, VPS, iPhone)           |
 | `deploy`           | `Dockerfile`, compose, `SETUP.md`, `WORKFLOW.md`, `crontab.example` |
 
@@ -97,8 +98,12 @@ sessions. Elsewhere run `pnpm --filter @replan/web exec playwright install chrom
 
 ## Blocks and imports (M3)
 
+- Block kinds `skincare` (library kind `product`), `supplements` and `cycle` (both library kind
+  `supplement`, one shared list; `ITEM_KIND_FOR_BLOCK`). Slots may have a plain-text `dose` and
+  `dose_steps` (`[{ from_week, dose }]`); `doseFor` gives the dose on a date and `planForDate`
+  copies it into the day plan (DECISIONS.md #98).
 - Definition schema and pure helpers: `packages/shared/src/block.ts` (`validateDefinition`,
-  `eachSlot`, `mapDefaults`, `keyFromName`, `endDateFor`, `localDate`); name matching in
+  `eachSlot`, `mapDefaults`, `keyFromName`, `endDateFor`, `localDate`, `doseFor`); name matching in
   `matching.ts`; CSV in `csv.ts`.
 - Stored definitions hold library item IDs as slot defaults; import and export files hold names
   (DECISIONS.md #36). `validateStoredDefinition` checks the IDs and resolves merged items.
@@ -126,8 +131,11 @@ sessions. Elsewhere run `pnpm --filter @replan/web exec playwright install chrom
 - Web: every write goes through the Dexie outbox (`apps/web/src/lib/offline.ts`, `saveLog` in
   `lib/today.ts`) and shows on Today before it syncs. `startSync()` runs in `Layout`. Web unit
   tests get IndexedDB from `fake-indexeddb`.
+- Today: each session has **Mark all done** (`SessionDone` in `pages/Today.tsx`), which saves a
+  `done` log for every open slot.
 - E2E specs share one database and run in file-name order; `m4-today.spec.ts` archives active
-  blocks before building its own.
+  blocks before building its own. `m10-supplements.spec.ts` sorts before `m3` and uses its own
+  tags.
 
 ## Time rules (M5)
 

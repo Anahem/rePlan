@@ -13,6 +13,8 @@ import { saveLog } from '../../lib/today';
 
 const NAME_SUGGESTIONS: Record<BlockKind, string[]> = {
   skincare: ['Mask', 'Spot treatment', 'Sunscreen top-up'],
+  supplements: ['Extra dose', 'Electrolytes'],
+  cycle: ['Extra dose'],
 };
 
 const toTodayItem = (i: LibraryItem): TodayItem => ({
@@ -88,7 +90,7 @@ export function ExtraSheet({
           </datalist>
         </label>
         <div className="text-sm font-medium">
-          Product (optional)
+          Item (optional)
           {item ? (
             <p className="mt-1 flex items-center justify-between">
               {item.name}

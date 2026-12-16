@@ -169,7 +169,7 @@ export function SwapsView({ a }: { a: A }) {
   );
 }
 
-export function SkincareView({ a }: { a: A }) {
+export function RoutinesView({ a }: { a: A }) {
   return (
     <>
       <Section
@@ -179,7 +179,7 @@ export function SkincareView({ a }: { a: A }) {
         <Table
           label="Streaks"
           head={['Session', 'Current', 'Best']}
-          rows={a.skincare.streaks.map((s) => [
+          rows={a.routines.streaks.map((s) => [
             <span key="s">
               {s.sessionName}
               <span className="block text-xs text-slate-500">{blockName(a, s.blockId)}</span>
@@ -189,18 +189,18 @@ export function SkincareView({ a }: { a: A }) {
           ])}
         />
       </Section>
-      <Section title="Product use">
+      <Section title="Item use">
         <Table
-          label="Product use"
-          head={['Product', 'Uses']}
-          rows={a.skincare.usage.map((u) => [itemName(a, u.itemId), u.count])}
+          label="Item use"
+          head={['Item', 'Uses']}
+          rows={a.routines.usage.map((u) => [itemName(a, u.itemId), u.count])}
         />
       </Section>
-      <Section title="New products swapped in">
+      <Section title="New items swapped in">
         <Table
-          label="New products"
-          head={['Product', 'First used']}
-          rows={a.skincare.newProducts.map((n) => [itemName(a, n.itemId), shortDate(n.firstDate)])}
+          label="New items"
+          head={['Item', 'First used']}
+          rows={a.routines.newProducts.map((n) => [itemName(a, n.itemId), shortDate(n.firstDate)])}
         />
       </Section>
     </>

@@ -67,7 +67,7 @@ function insertPlan(
     blockId: block.id,
     date,
     revisionId: rev.id,
-    plan: planForDate(rev.definition as unknown as BlockDefinition, date) as unknown as Record<
+    plan: planForDate(rev.definition as unknown as BlockDefinition, date, block.startDate) as unknown as Record<
       string,
       unknown
     >,

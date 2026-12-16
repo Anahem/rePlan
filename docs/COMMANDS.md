@@ -209,14 +209,15 @@ keeps the docs up to date; you merge on GitHub and deploy with section 3.
 
 Both imports are in the app, not on the command line: **More → Import**.
 
-**Library CSV** (skincare products):
+**Library CSV** (skincare products, supplements):
 
-1. Prepare the file with [`docs/import/skincare-products-guide.md`](import/skincare-products-guide.md).
+1. Prepare the file with [`docs/import/skincare-products-guide.md`](import/skincare-products-guide.md)
+   or [`docs/import/supplements-guide.md`](import/supplements-guide.md).
 2. More → Import → **Library CSV** tab → choose the file (or paste its text) → **Preview**.
 3. Each row shows as **new**, **exists** or **error**. **Confirm** adds only the new rows; fix
    error rows in the file and import it again.
 
-**Block JSON** (a whole skincare block):
+**Block JSON** (a whole skincare, supplements or cycle block):
 
 1. More → Import → **Block JSON** tab → choose the `.json` file (or paste it) → **Preview**.
 2. Fix any errors it lists in the file and preview again. For each name it can't match, choose

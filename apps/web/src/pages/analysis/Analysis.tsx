@@ -2,12 +2,12 @@ import { useQuery } from '@tanstack/react-query';
 import { useSearchParams } from 'react-router';
 import { BLOCK_KIND_LABELS, errorText } from '../../lib/blocks';
 import { analysisKey, fetchAnalysis, type AnalysisFilters } from '../../lib/analysis';
-import { AdherenceView, CompareView, MetricsView, SkincareView, SwapsView } from './Views';
+import { AdherenceView, CompareView, MetricsView, RoutinesView, SwapsView } from './Views';
 
 const VIEWS = {
   adherence: { label: 'Adherence', View: AdherenceView },
   swaps: { label: 'Swaps', View: SwapsView },
-  skincare: { label: 'Skincare', View: SkincareView },
+  routines: { label: 'Streaks & use', View: RoutinesView },
   metrics: { label: 'Metrics', View: MetricsView },
   compare: { label: 'Compare', View: CompareView },
 } as const;

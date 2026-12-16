@@ -135,6 +135,11 @@ function SlotRow({
               (planned?.name ?? slot.guidance ?? slot.label)
             )}
           </p>
+          {slot.dose && (
+            <p className="text-sm text-slate-700 dark:text-slate-200" data-testid="slot-dose">
+              {slot.dose}
+            </p>
+          )}
           {planned && slot.guidance && (
             <p className="text-sm text-slate-600 italic dark:text-slate-300">{slot.guidance}</p>
           )}
@@ -190,6 +195,66 @@ function SlotRow({
         )}
       </div>
     </li>
+  );
+}
+
+/**
+ * "Mark all done": one tap logs every open slot in the session as done with its
+ * planned item (DECISIONS.md #98). Slots already logged are left alone.
+ */
+function SessionDone({
+  kb,
+  session,
+  bySlot,
+  date,
+  today,
+}: {
+  kb: TodayBlock;
+  session: PlanSession;
+  bySlot: Map<string, SlotLog>;
+  date: string;
+  today: string;
+}) {
+  const [busy, setBusy] = useState(false);
+  const block = kb.block;
+  if (!block || block.status !== 'active' || (block.startDate !== null && block.startDate > date))
+    return null;
+  const open = session.slots.filter((slot) => {
+    const log = bySlot.get(`${session.key}|${slot.key}`);
+    return slot.item_id !== null && (!log || isGap(log));
+  });
+  if (open.length === 0) return null;
+  const markAll = async () => {
+    setBusy(true);
+    try {
+      for (const slot of open) {
+        const log = bySlot.get(`${session.key}|${slot.key}`);
+        await saveLog(
+          {
+            blockId: block.id,
+            date,
+            sessionKey: session.key,
+            slotKey: slot.key,
+            plannedItemId: slot.item_id,
+            replaces: log && isGap(log) ? log : null,
+            today,
+          },
+          { status: 'done', actualItemId: slot.item_id, payload: {} },
+        );
+      }
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <button
+      type="button"
+      disabled={busy}
+      className="min-h-10 rounded-lg px-2 text-sm font-medium text-sky-600 disabled:opacity-50 dark:text-sky-400"
+      onClick={() => void markAll()}
+    >
+      Mark all done
+    </button>
   );
 }
 
@@ -250,6 +315,7 @@ function KindCard({
         <div key={session.key} className="mt-3">
           <div className="flex items-center justify-between gap-2">
             <h3 className="font-semibold">{session.name}</h3>
+            <SessionDone kb={kb} session={session} bySlot={bySlot} date={date} today={today} />
           </div>
           <ul className="divide-y divide-slate-200 dark:divide-slate-700">
             {session.slots.map((slot) => {
@@ -506,22 +572,6 @@ export function Today() {
             Dismiss
           </button>
         </div>
-      ))}
-
-      {data?.endingSoon.map((b) => (
-        <p
-          key={b.blockId}
-          role="status"
-          className="mt-3 rounded-lg bg-sky-50 px-3 py-2 text-sm text-sky-900 dark:bg-sky-950 dark:text-sky-100"
-        >
-          <Link to={`/blocks/${b.blockId}`} className="font-medium underline">
-            {b.name}
-          </Link>{' '}
-          {b.daysLeft === 0
-            ? 'ends today'
-            : `ends in ${b.daysLeft} ${b.daysLeft === 1 ? 'day' : 'days'}`}{' '}
-          ({formatDate(b.endDate)}). Queue the next block?
-        </p>
       ))}
 
       {data?.prompts.map((p) => (

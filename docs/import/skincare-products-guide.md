@@ -22,14 +22,14 @@ the whole file fail with "Unknown column(s)". Only `name` and `kind` have to be 
 keeping all six is simplest. (Until December 2026 the file had exercise columns instead of
 `brand` and `notes`; those were removed with workouts, DECISIONS.md #95.)
 
-| Column    | For products                                      | Rules                          |
-| --------- | ------------------------------------------------- | ------------------------------ |
-| `name`    | Full product name, ideally with the brand         | Required, 1–120 characters     |
-| `kind`    | Always `product`                                  | `product`; case doesn't matter |
-| `tags`    | Product type, actives, time of day                | List separated by `;`          |
-| `aliases` | Short names you might type or use in a block file | List separated by `;`          |
-| `brand`   | The brand, e.g. `CeraVe`                          | Optional, up to 500 characters |
-| `notes`   | Anything to remember, e.g. "Alternate nights"     | Optional, up to 500 characters |
+| Column    | For products                                      | Rules                                          |
+| --------- | ------------------------------------------------- | ---------------------------------------------- |
+| `name`    | Full product name, ideally with the brand         | Required, 1–120 characters                     |
+| `kind`    | Always `product`                                  | `product` or `supplement`; case doesn't matter |
+| `tags`    | Product type, actives, time of day                | List separated by `;`                          |
+| `aliases` | Short names you might type or use in a block file | List separated by `;`                          |
+| `brand`   | The brand, e.g. `CeraVe`                          | Optional, up to 500 characters                 |
+| `notes`   | Anything to remember, e.g. "Alternate nights"     | Optional, up to 500 characters                 |
 
 ## Tags
 

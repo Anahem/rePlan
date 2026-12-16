@@ -17,7 +17,7 @@ function migrationsUpTo(dir: string, count: number): string {
 
 const T = '2026-12-01T10:00:00.000Z';
 
-describe('migrations 0005–0007: Replan, workout, diet and reminders removed (DECISIONS.md #94–#96)', () => {
+describe('migrations 0005–0008: Replan, workout, diet and reminders removed (DECISIONS.md #94–#96, #98)', () => {
   let dir: string;
   beforeEach(() => {
     dir = fs.mkdtempSync(path.join(os.tmpdir(), 'replan-mig-'));
@@ -143,7 +143,8 @@ describe('migrations 0005–0007: Replan, workout, diet and reminders removed (D
          ('swap_prompts', '{"workout":{"mode":"total","threshold":3},"diet":{"mode":"total","threshold":3},"skincare":{"mode":"consecutive","threshold":3}}'),
          ('notifications', '{"workout":{"on":true},"meals":[],"skincare_am":{"on":true}}'),
          ('push.vapid', '{"publicKey":"x","privateKey":"y"}'),
-         ('day_end_hour', '4')`,
+         ('day_end_hour', '4'),
+         ('block_end_reminder_days', '7')`,
     );
     run(
       `INSERT INTO metric_definitions (id, name, value_kind, reminder, created_at)
