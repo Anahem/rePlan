@@ -4,9 +4,10 @@
 
 - Milestone: M10 – Tracker overhaul, done and deployed (PRs 19 and 20; `8216e3c`,
   2026-12-16 17:21 IST)
-- Last updated: 2026-12-16 17:30 IST
-- Done this session: deployed the overhaul. Migrations 0005–0008 ran; health ok; prune-photos
-  dry run found 0 orphaned files, so no real run was needed.
+- Last updated: 2026-12-16 17:45 IST
+- Done this session: fixed the old app copy showing "Cannot reach the server." after the
+  deploy: the app reloads itself when an update takes over, and schema errors say the app is
+  out of date (DECISIONS.md #99). Needs merge and deploy.
 - Next step: Puneet uses the supplements and cycle blocks for real; real-use checklist
   (SETUP step 17) still open.
 - Blockers: none; backups are still not set up.
@@ -84,6 +85,20 @@
 | 2026-12-16 17:21 IST | `8216e3c` | M10: overhaul (PRs 17–20): remove workout, diet, Replan, reminders; supplements and cycle blocks with doses | 0005_remove_replan, 0006_remove_workout_diet, 0007_remove_reminders, 0008_remove_ending_soon | healthy; prune-photos dry run: 0 orphaned files |
 
 ## Change log (newest first)
+
+### 2026-12-16 17:45 IST – M10 Old app copy showed "Cannot reach the server."
+
+- What: after the `8216e3c` deploy the iPhone PWA ran its cached JavaScript, which still
+  called the removed `/api/replan/pending` and rejected the new `/api/today` shape, and
+  showed "Cannot reach the server." The server was healthy (health ok, 9/9 migrations
+  applied). Workaround until this is deployed: close the app fully and open it again.
+  Fix: `main.tsx` reloads the page once when a new service worker takes control (not on
+  first install); `errorText` in `lib/blocks.ts` says "out of date" for schema errors,
+  "Cannot reach the server." only for network and HTTP errors, and "Something went wrong"
+  otherwise (DECISIONS.md #99).
+- Why: a healthy server must not look down, and an update should not need a manual restart.
+- Tests: new `apps/web/src/lib/errors.test.ts` (schema error, network errors, other errors).
+- Spec deviation: none.
 
 ### 2026-12-16 17:30 IST – M10 Overhaul deployed
 

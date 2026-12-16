@@ -194,6 +194,9 @@ const ERROR_TEXT: Record<string, string> = {
   block_archived: 'This block is archived, so the day can only be corrected.',
 };
 
+/** Shown when a response no longer matches this copy of the app (stale cached code). */
+export const OUT_OF_DATE = 'This copy of the app is out of date. Close it fully and open it again.';
+
 /** A readable message for a failed block or import request. */
 export function errorText(err: unknown): string {
   if (err instanceof ApiError) {
@@ -202,5 +205,9 @@ export function errorText(err: unknown): string {
     if (first && err.code !== 'invalid_definition') return first.message;
     return ERROR_TEXT[err.code] ?? `Request failed (${err.code}).`;
   }
-  return 'Cannot reach the server.';
+  // A response that fails schema parsing means the server is newer than this code.
+  if (err instanceof Error && err.name === 'ZodError') return OUT_OF_DATE;
+  // fetch() rejects with a TypeError when the network is down.
+  if (err instanceof TypeError) return 'Cannot reach the server.';
+  return 'Something went wrong. Close the app fully and open it again.';
 }

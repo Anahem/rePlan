@@ -996,3 +996,17 @@ Amends #48 now that M5 is built.
 - Extra-session name suggestions: supplements "Extra dose", "Electrolytes"; cycle "Extra dose".
 - Supplement import guide: `docs/import/supplements-guide.md` (library CSV with kind
   `supplement`, and a block JSON example with doses).
+
+### 99. The app reloads itself after an update; schema errors say "out of date" — 2026-12-16 IST
+
+- Cause: after the `8216e3c` deploy the iPhone PWA kept running its cached JavaScript. The
+  old code still called the removed `/api/replan/pending`, and its zod schema rejected the new
+  `/api/today` response. `errorText` turned every non-API error into "Cannot reach the
+  server.", so a healthy server looked down.
+- The PWA registers with `registerType: 'autoUpdate'`, so a new service worker takes control
+  on its own. `main.tsx` now reloads the page once on `controllerchange` (only when a
+  controller already existed, so the first install doesn't reload).
+- `errorText` now tells errors apart: a `ZodError` gives "This copy of the app is out of
+  date. Close it fully and open it again." (`OUT_OF_DATE`); a `TypeError` (fetch failed) or
+  an API `http_error` gives "Cannot reach the server."; anything else gives "Something went
+  wrong. Close the app fully and open it again."
